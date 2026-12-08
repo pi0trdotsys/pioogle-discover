@@ -11,8 +11,8 @@ android {
         applicationId = "dev.pioogle.discover"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.4.0"
+        versionCode = 13
+        versionName = "0.5.0"
         // Adres Edge API (workers/api). Lokalnie: -PpioogleApi=http://10.0.2.2:8787
         val api = (project.findProperty("pioogleApi") as String?) ?: "https://pioogle-api.pioogle.workers.dev"
         buildConfigField("String", "API_BASE", "\"$api\"")
@@ -38,5 +38,6 @@ dependencies {
     implementation("androidx.glance:glance-material3:1.1.1")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.work:work-runtime-ktx:2.7.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

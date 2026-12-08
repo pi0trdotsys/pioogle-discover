@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.glance.appwidget.updateAll
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.WorkManager
 import dev.pioogle.discover.data.Prefs
 import dev.pioogle.discover.ui.PioogleTheme
 import dev.pioogle.discover.ui.SettingsScreen
@@ -39,6 +41,13 @@ class MainActivity : ComponentActivity() {
                 SettingsScreen(canOpenArticles = canOpenArticles, onGrantOpenArticles = ::openOverlayPermissionSettings)
             }
         }
+
+        // Automatyczne odswieżanie widżetu (WorkManager, okres min. 15 min).
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            NewsWidget.REFRESH_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            NewsWidget.widgetRefreshRequest(),
+        )
     }
 
     override fun onResume() {

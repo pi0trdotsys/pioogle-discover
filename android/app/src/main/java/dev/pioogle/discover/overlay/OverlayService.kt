@@ -323,7 +323,7 @@ class OverlayService : Service() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = GradientDrawable().apply {
-                    setColor(pal.card)
+                    setColor(if (c.imageUrl != null) pal.card else pal.bg2)
                     cornerRadius = dp(16).toFloat()
                     setStroke(dp(1), pal.stroke)
                 }

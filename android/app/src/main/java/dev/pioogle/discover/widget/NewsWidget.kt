@@ -6,9 +6,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.BitmapImageProvider
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -40,6 +42,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.work.PeriodicWorkRequest
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -48,12 +51,17 @@ import dev.pioogle.discover.R
 import dev.pioogle.discover.data.Card
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
+import dev.pioogle.discover.data.DayTheme
+import dev.pioogle.discover.data.DayThemeEngine
 import dev.pioogle.discover.data.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 private data class Row2(val card: Card, val thumb: Bitmap?)
 
@@ -62,7 +70,13 @@ private val GOOGLE_COLORS = listOf(0xFF4285F4, 0xFFEA4335, 0xFFFBBC05, 0xFF4285F
 class NewsWidget : GlanceAppWidget() {
     companion object {
         private const val TTL_MS = 10 * 60 * 1000L
-        private const val ITEMS = 15
+        private const val ITEMS = 30
+        const val REFRESH_WORK_NAME = "pioogle_widget_refresh"
+
+        /** Periodicny refresh widżetu (min. 15 min wg wymagań systemu). */
+        fun widgetRefreshRequest(): PeriodicWorkRequest =
+            PeriodicWorkRequest.Builder(WidgetRefreshWorker::class.java, java.time.Duration.ofMinutes(15)).build()
+
         private var cachedRows: List<Row2>? = null
         private var cachedAt = 0L
         private var cachedRev = -1
@@ -86,13 +100,13 @@ class NewsWidget : GlanceAppWidget() {
             // Gdy sieci brak, zostaw to, co juz pokazywalismy.
             if (fresh.isEmpty()) (cached ?: fresh) else fresh.also { cachedRows = it; cachedRev = Prefs.revision; cachedAt = SystemClock.elapsedRealtime() }
         }
-        provideContent { GlanceTheme { Content(rows) } }
+        provideContent { GlanceTheme { Content(rows, DayThemeEngine.today()) } }
     }
 
     @Composable
-    private fun Content(rows: List<Row2>) {
+    private fun Content(rows: List<Row2>, theme: DayTheme) {
         Column(
-            GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_bg)).padding(horizontal = 12.dp, vertical = 10.dp),
+            GlanceModifier.fillMaxSize().background(BitmapImageProvider(DayThemeEngine.renderBackground(theme, 1080))).padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
@@ -114,6 +128,15 @@ class NewsWidget : GlanceAppWidget() {
                 }
             }
             Spacer(GlanceModifier.height(6.dp))
+            val now = remember { Calendar.getInstance() }
+            val dateText = remember(now) { SimpleDateFormat("EEE, d MMM", Locale("pl")).format(now.time) }
+            val holidayName = if (theme.isHoliday) (if (Prefs.language == "en") theme.holidayNameEn ?: theme.holidayName else theme.holidayName) else null
+            val headline = if (holidayName != null) "$dateText · $holidayName" else dateText
+            Text(
+                headline,
+                modifier = GlanceModifier.padding(horizontal = 4.dp),
+                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+            )
             if (rows.isEmpty()) {
                 Text(
                     LocalContext.current.getString(R.string.widget_empty),
