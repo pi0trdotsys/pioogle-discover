@@ -123,7 +123,7 @@ class NewsWidget : GlanceAppWidget() {
         val cached = cachedRows
         val usable = cached != null && cachedRev == Prefs.revision && SystemClock.elapsedRealtime() - cachedAt < TTL_MS
         val rows: List<Row2> = if (usable) cached!!
-        else withContext(Dispatchers.IO) {
+        else runCatching { withContext(Dispatchers.IO) {
             val fromDisk = loadDisk(context, Prefs.revision, DISK_TTL_MS)
             if (fromDisk != null) fromDisk.map { c -> Row2(c, c.imageUrl?.let { ImageLoader.load(it, 160) }) }
             else {
@@ -133,7 +133,7 @@ class NewsWidget : GlanceAppWidget() {
                     cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 160) }) } }.awaitAll()
                 }
             }
-        }.let { fresh ->
+        } }.getOrDefault(emptyList()).let { fresh ->
             // Gdy sieci brak, zostaw to, co juz pokazywalismy.
             if (fresh.isEmpty()) (cached ?: fresh) else fresh.also {
                 cachedRows = it
@@ -147,8 +147,9 @@ class NewsWidget : GlanceAppWidget() {
 
     @Composable
     private fun Content(rows: List<Row2>, theme: DayTheme) {
+        val bgProvider = runCatching { BitmapImageProvider(DayThemeEngine.renderBackground(theme, 1080)) }.getOrNull() ?: ImageProvider(R.drawable.widget_bg)
         Column(
-            GlanceModifier.fillMaxSize().background(BitmapImageProvider(DayThemeEngine.renderBackground(theme, 1080))).padding(horizontal = 12.dp, vertical = 10.dp),
+            GlanceModifier.fillMaxSize().background(bgProvider).padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
