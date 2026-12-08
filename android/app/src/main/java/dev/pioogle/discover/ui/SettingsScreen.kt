@@ -241,7 +241,7 @@ fun SettingsScreen(canOpenArticles: Boolean, onGrantOpenArticles: () -> Unit) {
                     color = cs.onSurface, fontSize = 14.sp, lineHeight = 21.sp,
                 )
             }
-            Text("Pioogle Discover 0.3 beta", color = cs.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            Text("Pioogle Discover 0.3.1 beta", color = cs.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
         }
     }
 }

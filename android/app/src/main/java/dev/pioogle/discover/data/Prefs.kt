@@ -44,7 +44,7 @@ object Prefs {
 
     /** "all", "pl" albo "en". */
     var language: String
-        get() = prefs().getString("lang", "all") ?: "all"
+        get() = prefs().getString("lang", "pl") ?: "pl"
         set(v) = edit { putString("lang", v) }
 
     var customSources: List<CustomSource>
