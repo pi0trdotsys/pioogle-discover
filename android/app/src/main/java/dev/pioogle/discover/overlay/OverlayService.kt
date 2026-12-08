@@ -11,6 +11,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +25,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.libraries.launcherclient.ILauncherOverlay
 import com.google.android.libraries.launcherclient.ILauncherOverlayCallback
 import dev.pioogle.discover.data.Card
@@ -40,6 +44,8 @@ class OverlayService : Service() {
     private var wm: WindowManager? = null
     private var root: FrameLayout? = null
     private var list: LinearLayout? = null
+    private var refresh: SwipeRefreshLayout? = null
+    private var contentBuilt = false
     private var width = 0
     private var loaded = false
 
@@ -85,8 +91,11 @@ class OverlayService : Service() {
         detach()
         callback = cb
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val view = buildView()
+        val view = FrameLayout(this).apply { setBackgroundColor(0xFF0F131A.toInt()) } // lekka powloka; tresc budowana przy pierwszym otwarciu
         root = view
+        contentBuilt = false
+        list = null
+        refresh = null
         width = resources.displayMetrics.widthPixels
         progress = 0f
         view.translationX = -width.toFloat()
@@ -102,6 +111,9 @@ class OverlayService : Service() {
         root = null
         callback = null
         loaded = false
+        contentBuilt = false
+        list = null
+        refresh = null
     }
 
     private fun trackVelocity(p: Float) {
@@ -142,19 +154,31 @@ class OverlayService : Service() {
         progress = p
         root?.translationX = -(1f - p) * width
         root?.visibility = if (p > 0f) View.VISIBLE else View.INVISIBLE
+        if (p > 0f && !contentBuilt) buildContent()
         if (p > 0f) ensureLoaded()
         runCatching { callback?.overlayScrollChanged(p) }
     }
 
-    private fun ensureLoaded() {
-        if (loaded) return
+    private fun ensureLoaded(force: Boolean = false) {
+        if (loaded && !force) return
+        val cached = cache
+        if (!force && cached != null && SystemClock.elapsedRealtime() - cachedAt < CACHE_TTL_MS) {
+            loaded = true
+            render(cached)
+            return
+        }
         loaded = true
         thread {
             val cards = runCatching { FeedRepository.load() }
             main.post {
-                cards.onSuccess { render(it) }.onFailure {
+                refresh?.isRefreshing = false
+                cards.onSuccess {
+                    cache = it
+                    cachedAt = SystemClock.elapsedRealtime()
+                    render(it)
+                }.onFailure {
                     loaded = false
-                    list?.addView(label("Nie udalo sie pobrac wiadomosci.", 14f, Color.LTGRAY))
+                    if (cache == null) list?.addView(label("Nie udalo sie pobrac wiadomosci. Pociagnij, aby odswiezyc.", 14f, Color.LTGRAY))
                 }
             }
         }
@@ -210,15 +234,45 @@ class OverlayService : Service() {
         }
     }
 
-    private fun buildView(): FrameLayout {
+    /** Buduje tresc dopiero przy pierwszym otwarciu, zeby podpiecie okna po odblokowaniu bylo tanie. */
+    private fun buildContent() {
+        val shell = root ?: return
+        contentBuilt = true
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list = content
-        content.addView(label("Pioogle Discover", 22f, Color.WHITE).apply { setPadding(dp(16), dp(32), dp(16), dp(12)) })
+        content.addView(header())
         val scroll = ScrollView(this).apply { addView(content) }
-        return FrameLayout(this).apply {
-            setBackgroundColor(0xFF0F131A.toInt())
-            addView(scroll, FrameLayout.LayoutParams(-1, -1, Gravity.TOP))
+        val sr = SwipeRefreshLayout(this).apply {
+            setColorSchemeColors(0xFF4285F4.toInt(), 0xFFEA4335.toInt(), 0xFFFBBC05.toInt(), 0xFF34A853.toInt())
+            setProgressBackgroundColorSchemeColor(0xFF1E2430.toInt())
+            setProgressViewOffset(false, statusBarHeight(), statusBarHeight() + dp(64))
+            setOnRefreshListener { while (list!!.childCount > 1) list!!.removeViewAt(1); ensureLoaded(force = true) }
+            addView(scroll)
         }
+        refresh = sr
+        shell.addView(sr, FrameLayout.LayoutParams(-1, -1, Gravity.TOP))
+    }
+
+    /** Naglowek w stylu Google Discover: kolorowe logo "Pioogle" i szary napis "Discover". */
+    private fun header(): TextView {
+        val colors = listOf(0xFF4285F4, 0xFFEA4335, 0xFFFBBC05, 0xFF4285F4, 0xFF34A853, 0xFFEA4335, 0xFFFBBC05).map { it.toInt() }
+        val name = "Pioogle"
+        val sb = SpannableStringBuilder(name + " Discover")
+        name.indices.forEach { i ->
+            sb.setSpan(ForegroundColorSpan(colors[i]), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        sb.setSpan(ForegroundColorSpan(0xFFB0B7C3.toInt()), name.length, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return TextView(this).apply {
+            text = sb
+            textSize = 26f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(20), statusBarHeight() + dp(28), dp(16), dp(16))
+        }
+    }
+
+    private fun statusBarHeight(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
     }
 
     private fun label(text: String, sp: Float, color: Int) = TextView(this).apply {
@@ -228,4 +282,10 @@ class OverlayService : Service() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val CACHE_TTL_MS = 5 * 60 * 1000L
+        var cache: List<Card>? = null
+        var cachedAt = 0L
+    }
 }

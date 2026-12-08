@@ -14,7 +14,7 @@ class MainActivity : Activity() {
             setTextColor(0xFFFFFFFF.toInt())
             setBackgroundColor(0xFF0F131A.toInt())
             textSize = 16f
-            text = "Pioogle Discover 0.1.3 beta\n\n" +
+            text = "Pioogle Discover 0.1.4 beta\n\n" +
                 "1. W Lawnchair wlacz w menu Debug opcje ignorowania bialej listy feedu.\n" +
                 "2. W ustawieniach Lawnchair wybierz dostawce feedu: Pioogle Discover.\n" +
                 "3. Przesun palcem w prawo od lewej krawedzi ekranu glownego.\n\n" +
