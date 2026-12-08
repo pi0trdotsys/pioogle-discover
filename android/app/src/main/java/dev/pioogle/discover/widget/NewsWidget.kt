@@ -158,12 +158,12 @@ class NewsWidget : GlanceAppWidget() {
         val rows: List<Row2> = if (usable) cached!!
         else runCatching { withContext(Dispatchers.IO) {
             val fromDisk = loadDisk(context, Prefs.revision, DISK_TTL_MS)
-            if (fromDisk != null) fromDisk.map { c -> Row2(c, c.imageUrl?.let { ImageLoader.load(it, 160) }) }
+            if (fromDisk != null) fromDisk.map { c -> Row2(c, c.imageUrl?.let { ImageLoader.load(it, 480) }) }
             else {
                 val cards = runCatching { FeedRepository.load(ITEMS) }.getOrDefault(emptyList())
                 // Miniatury pobieramy rownolegle; male (160 px), bo RemoteViews ma limit pamieci.
                 coroutineScope {
-                    cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 160) }) } }.awaitAll()
+                    cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 480) }) } }.awaitAll()
                 }
             }
         } }.getOrDefault(emptyList()).let { fresh ->
@@ -239,12 +239,16 @@ private fun CarouselPage(r: Row2) {
         ).clickable(actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.card.url)))).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         r.thumb?.let { thumb ->
-            Image(
-                provider = ImageProvider(thumb),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = GlanceModifier.fillMaxWidth().height(140.dp).cornerRadius(12.dp),
-            )
+            Box(
+                modifier = GlanceModifier.fillMaxWidth().height(140.dp).background(Color(0xB3000000)),
+            ) {
+                Image(
+                    provider = ImageProvider(thumb),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = GlanceModifier.fillMaxWidth().height(140.dp),
+                )
+            }
             Spacer(GlanceModifier.height(8.dp))
         }
         Text(r.card.source.uppercase(), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 10.sp, fontWeight = FontWeight.Medium))
