@@ -25,9 +25,12 @@ Kod: [`android/`](../android). Pakiet `dev.pioogle.discover`, minSdk 26, AGP 9.2
 Lawnchair (`FeedBridge`) akceptuje jako feed tylko aplikacje z listy podpisów (Google, neofeed, homefeeder, itd.) **albo** gdy włączona jest opcja `pref_ignoreFeedWhitelist` z menu Debug (w buildach debug Lawnchaira ograniczenie nie działa). Pioogle nie jest na liście, więc:
 
 1. Zainstaluj APK Pioogle.
-2. W Lawnchair włącz opcję ignorowania białej listy feedu (menu Debug; sposób jego odblokowania w tej wersji Lawnchaira trzeba sprawdzić na telefonie, w kodzie jest preferencja `enableDebugMenu`).
-3. W ustawieniach Lawnchair wybierz dostawcę feedu: Pioogle Discover.
-4. Przesuń palcem w prawo od lewej krawędzi ekranu głównego.
+2. Odblokuj menu Debug w Lawnchair: otwórz szufladę aplikacji, w polu wyszukiwania wpisz `/lawnchairdebug` (powtórzenie wyłącza menu). W ustawieniach Lawnchair pojawi się ikona klucza w górnym pasku.
+3. W menu Debug włącz opcję ignorowania białej listy feedu (`ignoreFeedWhitelist`).
+4. Ustawienia Lawnchair → Ekran główny → włącz feed i wybierz dostawcę: Pioogle Discover.
+5. Przesuń palcem w prawo od lewej krawędzi ekranu głównego.
+
+Sprawdzone w źródłach Lawnchair `v15.0.0-beta3.0` (`AllAppsSearchInput.kt`, `DebugMenuPreferences.kt`, `HomeScreenPreferences.kt`, `FeedBridge.kt`), nie na telefonie. Lista dostawców pochodzi z `queryIntentServices` z danymi `app://…`, dlatego filtr usługi musi deklarować `<data android:scheme="app" />`.
 
 Docelowo: wysłać do Lawnchair PR dodający podpis Pioogle do białej listy.
 
