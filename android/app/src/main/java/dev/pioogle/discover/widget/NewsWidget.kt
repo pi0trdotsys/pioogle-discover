@@ -62,6 +62,8 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 
 private data class Row2(val card: Card, val thumb: Bitmap?)
 
@@ -70,6 +72,7 @@ private val GOOGLE_COLORS = listOf(0xFF4285F4, 0xFFEA4335, 0xFFFBBC05, 0xFF4285F
 class NewsWidget : GlanceAppWidget() {
     companion object {
         private const val TTL_MS = 10 * 60 * 1000L
+        private const val DISK_TTL_MS = 30 * 60 * 1000L
         private const val ITEMS = 30
         const val REFRESH_WORK_NAME = "pioogle_widget_refresh"
 
@@ -80,6 +83,35 @@ class NewsWidget : GlanceAppWidget() {
         private var cachedRows: List<Row2>? = null
         private var cachedAt = 0L
         private var cachedRev = -1
+        private var diskCache: List<Card>? = null
+        private var diskFetchedAt = 0L
+        private var diskRev = -1
+
+        private fun loadDisk(context: Context, rev: Int, ttlMs: Long): List<Card>? {
+            val cached = diskCache ?: return null
+            if (diskRev != rev) return null
+            if (SystemClock.elapsedRealtime() - diskFetchedAt >= ttlMs) return null
+            return cached
+        }
+
+        private fun saveDisk(context: Context, rev: Int, cards: List<Card>) {
+            try {
+                val arr = JSONArray()
+                cards.forEach { c ->
+                    val o = JSONObject()
+                    o.put("id", c.id).put("title", c.title).put("url", c.url).put("source", c.source)
+                    o.put("publishedAt", c.publishedAt).put("reason", c.reason ?: JSONObject.NULL).put("imageUrl", c.imageUrl ?: JSONObject.NULL)
+                    o.put("topic", c.topic).put("score", c.score)
+                    arr.put(o)
+                }
+                context.applicationContext.openFileOutput("pioogle_feed_cache.json", Context.MODE_PRIVATE).use { it.write(arr.toString().toByteArray(Charsets.UTF_8)) }
+                diskCache = cards
+                diskFetchedAt = SystemClock.elapsedRealtime()
+                diskRev = rev
+            } catch (_: Exception) {
+                // Brak miejsca / błąd IO – cache się nie zapisze, feed wróci do sieci.
+            }
+        }
 
         /** Wymusza pobranie swiezych danych przy najblizszym odswiezeniu widzetu. */
         fun invalidate() { cachedAt = 0L }
@@ -90,15 +122,25 @@ class NewsWidget : GlanceAppWidget() {
         Prefs.init(context)
         val cached = cachedRows
         val usable = cached != null && cachedRev == Prefs.revision && SystemClock.elapsedRealtime() - cachedAt < TTL_MS
-        val rows = if (usable) cached!! else withContext(Dispatchers.IO) {
-            val cards = runCatching { FeedRepository.load(ITEMS) }.getOrDefault(emptyList())
-            // Miniatury pobieramy rownolegle; male (160 px), bo RemoteViews ma limit pamieci.
-            coroutineScope {
-                cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 160) }) } }.awaitAll()
+        val rows: List<Row2> = if (usable) cached!!
+        else withContext(Dispatchers.IO) {
+            val fromDisk = loadDisk(context, Prefs.revision, DISK_TTL_MS)
+            if (fromDisk != null) fromDisk.map { c -> Row2(c, c.imageUrl?.let { ImageLoader.load(it, 160) }) }
+            else {
+                val cards = runCatching { FeedRepository.load(ITEMS) }.getOrDefault(emptyList())
+                // Miniatury pobieramy rownolegle; male (160 px), bo RemoteViews ma limit pamieci.
+                coroutineScope {
+                    cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 160) }) } }.awaitAll()
+                }
             }
         }.let { fresh ->
             // Gdy sieci brak, zostaw to, co juz pokazywalismy.
-            if (fresh.isEmpty()) (cached ?: fresh) else fresh.also { cachedRows = it; cachedRev = Prefs.revision; cachedAt = SystemClock.elapsedRealtime() }
+            if (fresh.isEmpty()) (cached ?: fresh) else fresh.also {
+                cachedRows = it
+                cachedRev = Prefs.revision
+                cachedAt = SystemClock.elapsedRealtime()
+                saveDisk(context, Prefs.revision, it.map { r -> r.card })
+            }
         }
         provideContent { GlanceTheme { Content(rows, DayThemeEngine.today()) } }
     }

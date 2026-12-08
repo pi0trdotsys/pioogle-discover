@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeBody, fetchFeed, nextFetchDelayMs, MAX_BODY_BYTES, USER_AGENT } from "../src/fetchFeed.ts";
+import { decodeBody, extractImage, fetchArticleImage, fetchFeed, nextFetchDelayMs, MAX_BODY_BYTES, USER_AGENT } from "../src/fetchFeed.ts";
 import { parseArticlesQuery } from "../src/api.ts";
 
 const NOW = Date.parse("2026-12-08T12:00:00Z");
@@ -63,6 +63,17 @@ test("nextFetchDelayMs: rośnie wykładniczo i ma sufit 6 h", () => {
   assert.equal(nextFetchDelayMs(0), 15 * 60_000);
   assert.equal(nextFetchDelayMs(1), 30 * 60_000);
   assert.equal(nextFetchDelayMs(50), 6 * 3_600_000);
+});
+
+test("extractImage: og:image, twitter:image i JSON-LD", () => {
+  assert.equal(extractImage(`<meta property="og:image" content="https://x.pl/img.jpg">`), "https://x.pl/img.jpg");
+  assert.equal(extractImage(`<meta name="twitter:image" content="https://t.pl/tw.jpg">`), "https://t.pl/tw.jpg");
+  assert.equal(extractImage(`{"image": {"url": "https://j.pl/j.jpg"}}`), "https://j.pl/j.jpg");
+  assert.equal(extractImage(`<html><body>bez meta</body></html>`), undefined);
+});
+
+test("fetchArticleImage: sieć nieudolna zwraca undefined", async () => {
+  assert.equal(await fetchArticleImage("https://a.pl/x", fakeFetch(new Error("boom"))), undefined);
 });
 
 test("parseArticlesQuery: wartości domyślne i przycinanie", () => {

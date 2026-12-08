@@ -1,11 +1,13 @@
-import { dueSources, markFailure, markSuccess, pruneOld, saveArticles, type Env } from "./db.ts";
-import { fetchFeed, nextFetchDelayMs } from "./fetchFeed.ts";
+import { dueSources, markFailure, markSuccess, pruneOld, saveArticles, updateArticleImage, type Env } from "./db.ts";
+import { fetchArticleImage, fetchFeed, nextFetchDelayMs } from "./fetchFeed.ts";
 
 /** Limity pojedynczego uruchomienia crona (Workers ograniczają liczbę podzapytań na wywołanie). */
 export const MAX_SOURCES_PER_RUN = 20;
 export const CONCURRENCY = 5;
 export const REFRESH_INTERVAL_MS = 15 * 60_000;
 export const RETENTION_MS = 7 * 24 * 3_600_000;
+/** Maks. obrazów do wzbogacenia na jedno źródło na cykl ingest. */
+export const MAX_IMAGES_PER_SOURCE = 5;
 
 export interface IngestReport {
   checked: number;
@@ -25,7 +27,17 @@ export async function runIngest(env: Env, now: number, fetchImpl: typeof fetch =
       if (res.kind === "ok") {
         // Nie wstawiamy tego, co pruneOld i tak zaraz usunie (feedy potrafią zawierać stare wpisy).
         const fresh = res.articles.filter((x) => x.publishedAt >= now - RETENTION_MS);
-        report.inserted += await saveArticles(env.DB, fresh, now);
+        // Artykuły bez obrazka pobieramy stronę i uzupełniamy og:image/twitter:image.
+        const enriched = await Promise.all(fresh.map(async (a) => (a.imageUrl ? a : { ...a, imageUrl: await fetchArticleImage(a.url, fetchImpl) })));
+        report.inserted += await saveArticles(env.DB, enriched, now);
+        let enrichedCount = 0;
+        for (const a of enriched.slice(0, MAX_IMAGES_PER_SOURCE)) {
+          if (a.imageUrl && fresh.find((f) => f.id === a.id)?.imageUrl === undefined) {
+            await updateArticleImage(env.DB, a.id, a.imageUrl);
+            enrichedCount++;
+          }
+        }
+        if (enrichedCount > 0) report.inserted += enrichedCount;
         await markSuccess(env.DB, s.id, res.validators, now, REFRESH_INTERVAL_MS);
       } else if (res.kind === "not_modified") {
         report.notModified++;

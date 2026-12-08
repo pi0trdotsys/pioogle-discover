@@ -89,6 +89,10 @@ export async function markFailure(db: D1Database, id: string, now: number, failC
     .run();
 }
 
+export async function updateArticleImage(db: D1Database, id: string, imageUrl: string): Promise<void> {
+  await db.prepare("UPDATE articles SET image_url = ?2 WHERE id = ?1").bind(id, imageUrl).run();
+}
+
 export async function pruneOld(db: D1Database, olderThan: number): Promise<void> {
   await db.prepare("DELETE FROM articles WHERE published_at < ?1").bind(olderThan).run();
 }

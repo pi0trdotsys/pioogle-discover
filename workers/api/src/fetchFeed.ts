@@ -80,6 +80,42 @@ export async function fetchFeed(
   };
 }
 
+const OG_IMAGE_RE = /<meta[^>]+property=["']og:image["'][^>]*content=["']([^"']+)["']/i;
+const TWITTER_IMAGE_RE = /<meta[^>]+name=["']twitter:image["'][^>]*content=["']([^"']+)["']/i;
+const JSONLD_IMAGE_RE = /"image"\s*:\s*\{\s*"url"\s*:\s*"([^"]+)"/i;
+
+/**
+ * Wyciąga adres obrazu z HTML strony artykułu: og:image → twitter:image → JSON-LD.
+ * Adresy mogą być względne – załatwiamy je bazowym domenem strony.
+ */
+export function extractImage(html: string): string | undefined {
+  const raw = OG_IMAGE_RE.exec(html)?.[1] ?? TWITTER_IMAGE_RE.exec(html)?.[1] ?? JSONLD_IMAGE_RE.exec(html)?.[1];
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw, "https://invalid.invalid").toString();
+    return /^https?:\/\//i.test(url) ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Pobiera i zwraca pierwszy dostępny obraz artykułu (dla wpisów bez imageUrl z feedu). */
+export async function fetchArticleImage(url: string, fetchImpl: typeof fetch): Promise<string | undefined> {
+  if (!/^https?:\/\//i.test(url)) return undefined;
+  try {
+    const res = await fetchImpl(url, {
+      headers: { "User-Agent": USER_AGENT, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
+      signal: AbortSignal.timeout(6000),
+      redirect: "follow",
+    });
+    if (!res.ok) return undefined;
+    const html = await res.text();
+    return extractImage(html);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Wykładniczy backoff po błędach: 15 min × 2^n, maks. 6 h. */
 export function nextFetchDelayMs(failCount: number): number {
   const base = 15 * 60_000;
