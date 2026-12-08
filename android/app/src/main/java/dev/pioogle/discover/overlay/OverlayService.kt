@@ -38,6 +38,7 @@ import android.widget.Toast
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.libraries.launcherclient.ILauncherOverlay
 import com.google.android.libraries.launcherclient.ILauncherOverlayCallback
+import dev.pioogle.discover.R
 import dev.pioogle.discover.data.Card
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
@@ -233,7 +234,7 @@ class OverlayService : Service() {
                         // Odswiezenie: nowe na gore, reszta jak byla.
                         Mode.REFRESH -> {
                             items = newOnes + items.filter { old -> fresh.any { it.id == old.id } }.ifEmpty { fresh }
-                            if (newOnes.isEmpty()) toast("Brak nowych artykulow")
+                            if (newOnes.isEmpty()) toast(getString(R.string.toast_no_new))
                         }
                         Mode.MORE -> {
                             items = items + newOnes
@@ -248,12 +249,26 @@ class OverlayService : Service() {
                     render()
                 }.onFailure {
                     if (items.isEmpty()) {
-                        list?.addView(label("Nie udalo sie pobrac wiadomosci. Pociagnij w dol, aby odswiezyc.", 14f, pal.muted))
+                        list?.addView(label(getString(R.string.toast_load_failed), 14f, pal.muted))
                     } else {
-                        toast("Brak polaczenia")
+                        toast(getString(R.string.toast_offline))
                     }
                 }
             }
+        }
+    }
+
+    /** API zwraca powody po polsku; tu mapujemy je na zasoby, zeby pasowaly do jezyka telefonu. */
+    private fun localizeReason(r: String): String {
+        Prefs.TOPIC_RES[r.removePrefix("Lubisz: ")]?.let { if (r.startsWith("Lubisz: ")) return getString(R.string.reason_likes, getString(it)) }
+        return when {
+            r == "Świeże" -> getString(R.string.reason_fresh)
+            r == "Popularne w Twoich źródłach" -> getString(R.string.reason_popular)
+            r.startsWith("Lubisz: ") -> getString(R.string.reason_likes, r.removePrefix("Lubisz: "))
+            r.startsWith("Często czytasz: ") -> getString(R.string.reason_often, r.removePrefix("Często czytasz: "))
+            Regex("""Opisuje (\d+) źródeł""").matchEntire(r) != null ->
+                getString(R.string.reason_covered, Regex("""\d+""").find(r)!!.value.toInt())
+            else -> r
         }
     }
 
@@ -292,7 +307,7 @@ class OverlayService : Service() {
             }
             text.addView(label(c.source.uppercase(), 11f, pal.accent))
             text.addView(label(c.title, 17f, pal.text))
-            c.reason?.let { text.addView(label(it, 12f, pal.muted)) }
+            c.reason?.let { text.addView(label(localizeReason(it), 12f, pal.muted)) }
             card.addView(text)
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.setMargins(dp(12), dp(6), dp(12), dp(6))
@@ -302,12 +317,12 @@ class OverlayService : Service() {
 
     private fun open(url: String) {
         if (!Settings.canDrawOverlays(this)) {
-            toast("Zezwol na wyswietlanie nad innymi aplikacjami w ustawieniach Pioogle, aby otwierac artykuly")
+            toast(getString(R.string.toast_saw))
         }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addCategory(Intent.CATEGORY_BROWSABLE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { startActivity(intent) }.onFailure { toast("Nie mozna otworzyc artykulu") }
+        runCatching { startActivity(intent) }.onFailure { toast(getString(R.string.toast_cant_open)) }
     }
 
     /**

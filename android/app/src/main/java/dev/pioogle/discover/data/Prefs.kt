@@ -1,5 +1,7 @@
 package dev.pioogle.discover.data
 
+import dev.pioogle.discover.R
+
 import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
@@ -11,10 +13,11 @@ data class CustomSource(val id: String, val name: String, val url: String, val t
 /** Ustawienia zapisane na urzadzeniu. Kazda zmiana podbija `revision`, wiec panel i widzet wiedza, ze trzeba odswiezyc. */
 object Prefs {
     val ALL_TOPICS = listOf("tech", "world", "poland", "business", "science", "sport", "culture", "gaming", "health", "other")
-    val TOPIC_LABELS = mapOf(
-        "tech" to "Technologia", "world" to "Świat", "poland" to "Polska", "business" to "Biznes",
-        "science" to "Nauka", "sport" to "Sport", "culture" to "Kultura", "gaming" to "Gaming",
-        "health" to "Zdrowie", "other" to "Inne",
+    val TOPIC_RES = mapOf(
+        "tech" to R.string.topic_tech, "world" to R.string.topic_world, "poland" to R.string.topic_poland,
+        "business" to R.string.topic_business, "science" to R.string.topic_science, "sport" to R.string.topic_sport,
+        "culture" to R.string.topic_culture, "gaming" to R.string.topic_gaming, "health" to R.string.topic_health,
+        "other" to R.string.topic_other,
     )
 
     private var sp: SharedPreferences? = null

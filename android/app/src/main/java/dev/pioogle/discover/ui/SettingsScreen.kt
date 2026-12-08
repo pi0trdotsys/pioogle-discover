@@ -52,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import dev.pioogle.discover.R
 import dev.pioogle.discover.data.CustomSource
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.Prefs
@@ -163,31 +165,31 @@ fun SettingsScreen(canOpenArticles: Boolean, onGrantOpenArticles: () -> Unit) {
         ) {
             Logo()
             Text(
-                "Wybierz, co chcesz czytać. Ustawienia działają od razu w panelu i widżecie.",
+                stringResource(R.string.settings_intro),
                 color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp),
             )
 
             if (!canOpenArticles) {
                 Section(
-                    "Otwieranie artykułów",
-                    "Android blokuje otwieranie linków z panelu feedu, dopóki nie zezwolisz na wyświetlanie nad innymi aplikacjami.",
+                    stringResource(R.string.open_title),
+                    stringResource(R.string.open_desc),
                 ) {
-                    Button(onClick = onGrantOpenArticles) { Text("Zezwól") }
+                    Button(onClick = onGrantOpenArticles) { Text(stringResource(R.string.allow)) }
                 }
             }
 
-            Section("Język artykułów") {
+            Section(stringResource(R.string.lang_title)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("all" to "Wszystkie", "pl" to "Polski", "en" to "English").forEach { (code, label) ->
+                    listOf("all" to stringResource(R.string.lang_all), "pl" to stringResource(R.string.lang_pl), "en" to stringResource(R.string.lang_en)).forEach { (code, label) ->
                         Chip(label, language == code) { language = code; Prefs.language = code }
                     }
                 }
             }
 
-            Section("Tematy", "Pokazuj artykuły tylko z zaznaczonych tematów.") {
+            Section(stringResource(R.string.topics_title), stringResource(R.string.topics_sub)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Prefs.ALL_TOPICS.forEach { t ->
-                        Chip(Prefs.TOPIC_LABELS.getValue(t), t in topics) {
+                        Chip(stringResource(Prefs.TOPIC_RES.getValue(t)), t in topics) {
                             val next = if (t in topics) topics - t else topics + t
                             // Co najmniej jeden temat zawsze zostaje, zeby feed nie byl pusty.
                             if (next.isNotEmpty()) { topics = next; Prefs.topics = next }
@@ -195,11 +197,11 @@ fun SettingsScreen(canOpenArticles: Boolean, onGrantOpenArticles: () -> Unit) {
                     }
                 }
                 Row {
-                    TextButton(onClick = { topics = Prefs.ALL_TOPICS.toSet(); Prefs.topics = topics }) { Text("Zaznacz wszystkie") }
+                    TextButton(onClick = { topics = Prefs.ALL_TOPICS.toSet(); Prefs.topics = topics }) { Text(stringResource(R.string.select_all)) }
                 }
             }
 
-            Section("Źródła", "Wyłącz serwisy, których nie chcesz widzieć.") {
+            Section(stringResource(R.string.sources_title), stringResource(R.string.sources_sub)) {
                 val list = remote
                 when {
                     list != null -> list.forEach { s ->
@@ -208,12 +210,12 @@ fun SettingsScreen(canOpenArticles: Boolean, onGrantOpenArticles: () -> Unit) {
                             disabled = next; Prefs.disabledSources = next
                         }
                     }
-                    remoteError -> Text("Nie udało się pobrać listy źródeł. Sprawdź połączenie.", color = cs.error)
-                    else -> Text("Ładowanie…", color = cs.onSurfaceVariant)
+                    remoteError -> Text(stringResource(R.string.sources_error), color = cs.error)
+                    else -> Text(stringResource(R.string.loading), color = cs.onSurfaceVariant)
                 }
                 if (custom.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    Text("Twoje kanały RSS", fontSize = 14.sp, color = cs.onSurfaceVariant)
+                    Text(stringResource(R.string.custom_title), fontSize = 14.sp, color = cs.onSurfaceVariant)
                     custom.forEach { c ->
                         SourceRow(
                             SourceInfo(c.id, c.name, c.topic, c.lang, true, c.url),
@@ -232,16 +234,13 @@ fun SettingsScreen(canOpenArticles: Boolean, onGrantOpenArticles: () -> Unit) {
 
             AddRssSection(onAdd = { src -> custom = custom + src; Prefs.customSources = custom }, existing = custom)
 
-            Section("Jak podpiąć feed w Lawnchair") {
+            Section(stringResource(R.string.lawn_title)) {
                 Text(
-                    "1. W szufladzie aplikacji wpisz w wyszukiwarce /lawnchairdebug.\n" +
-                        "2. W ustawieniach Lawnchair (ikona klucza) włącz ignorowanie białej listy feedu.\n" +
-                        "3. Ustawienia → Ekran główny → włącz feed i wybierz Pioogle Discover.\n" +
-                        "4. Przesuń palcem w prawo od lewej krawędzi ekranu głównego.",
+                    stringResource(R.string.lawn_steps),
                     color = cs.onSurface, fontSize = 14.sp, lineHeight = 21.sp,
                 )
             }
-            Text("Pioogle Discover 0.3.1 beta", color = cs.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            Text(stringResource(R.string.version_footer), color = cs.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
         }
     }
 }
@@ -252,9 +251,9 @@ private fun SourceRow(s: SourceInfo, enabled: Boolean, onRemove: (() -> Unit)? =
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(s.name, color = cs.onSurface, fontSize = 15.sp)
-            Text("${Prefs.TOPIC_LABELS[s.topic] ?: "Inne"} · ${s.lang.uppercase()}", color = cs.onSurfaceVariant, fontSize = 12.sp)
+            Text("${stringResource(Prefs.TOPIC_RES[s.topic] ?: R.string.topic_other)} · ${s.lang.uppercase()}", color = cs.onSurfaceVariant, fontSize = 12.sp)
         }
-        if (onRemove != null) TextButton(onClick = onRemove) { Text("Usuń", color = cs.error) }
+        if (onRemove != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.remove), color = cs.error) }
         Switch(checked = enabled, onCheckedChange = onToggle)
     }
 }
@@ -264,6 +263,7 @@ private fun SourceRow(s: SourceInfo, enabled: Boolean, onRemove: (() -> Unit)? =
 private fun AddRssSection(onAdd: (CustomSource) -> Unit, existing: List<CustomSource>) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     var url by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var topic by remember { mutableStateOf("other") }
@@ -272,23 +272,23 @@ private fun AddRssSection(onAdd: (CustomSource) -> Unit, existing: List<CustomSo
     var message by remember { mutableStateOf<String?>(null) }
     var ok by remember { mutableStateOf(false) }
 
-    Section("Dodaj własny kanał RSS", "Adres musi zaczynać się od https://. Artykuły pobiera telefon, bez naszego serwera.") {
+    Section(stringResource(R.string.add_title), stringResource(R.string.add_sub)) {
         OutlinedTextField(
-            value = url, onValueChange = { url = it; message = null }, label = { Text("Adres RSS") },
+            value = url, onValueChange = { url = it; message = null }, label = { Text(stringResource(R.string.rss_url)) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
-            value = name, onValueChange = { name = it }, label = { Text("Nazwa (opcjonalnie)") },
+            value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.rss_name)) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
-        Text("Temat", fontSize = 13.sp, color = cs.onSurfaceVariant)
+        Text(stringResource(R.string.topic), fontSize = 13.sp, color = cs.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Prefs.ALL_TOPICS.forEach { t -> Chip(Prefs.TOPIC_LABELS.getValue(t), topic == t) { topic = t } }
+            Prefs.ALL_TOPICS.forEach { t -> Chip(stringResource(Prefs.TOPIC_RES.getValue(t)), topic == t) { topic = t } }
         }
-        Text("Język artykułów", fontSize = 13.sp, color = cs.onSurfaceVariant)
+        Text(stringResource(R.string.lang_title), fontSize = 13.sp, color = cs.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Polski", lang == "pl") { lang = "pl" }
-            Chip("English", lang == "en") { lang = "en" }
+            Chip(stringResource(R.string.lang_pl), lang == "pl") { lang = "pl" }
+            Chip(stringResource(R.string.lang_en), lang == "en") { lang = "en" }
         }
         Button(
             enabled = !busy && url.isNotBlank(),
@@ -297,7 +297,7 @@ private fun AddRssSection(onAdd: (CustomSource) -> Unit, existing: List<CustomSo
                 val host = runCatching { URI(trimmed).host }.getOrNull()
                 when {
                     !trimmed.startsWith("https://") || host.isNullOrBlank() -> { ok = false; message = "Podaj pełny adres zaczynający się od https://" }
-                    existing.any { it.url == trimmed } -> { ok = false; message = "Ten kanał już dodałeś." }
+                    existing.any { it.url == trimmed } -> { ok = false; message = ctx.getString(R.string.dup) }
                     else -> {
                         busy = true; message = null
                         scope.launch {
@@ -306,14 +306,14 @@ private fun AddRssSection(onAdd: (CustomSource) -> Unit, existing: List<CustomSo
                             count.onSuccess { n ->
                                 if (n > 0) {
                                     onAdd(CustomSource("custom-" + trimmed.hashCode().toUInt().toString(16), name.trim().ifBlank { host!!.removePrefix("www.") }, trimmed, topic, lang))
-                                    url = ""; name = ""; ok = true; message = "Dodano kanał ($n artykułów)."
-                                } else { ok = false; message = "Nie znaleziono artykułów w tym kanale." }
-                            }.onFailure { ok = false; message = "Nie udało się pobrać kanału. Sprawdź adres." }
+                                    url = ""; name = ""; ok = true; message = ctx.getString(R.string.added, n)
+                                } else { ok = false; message = ctx.getString(R.string.none_found) }
+                            }.onFailure { ok = false; message = ctx.getString(R.string.fetch_failed) }
                         }
                     }
                 }
             },
-        ) { Text(if (busy) "Sprawdzanie…" else "Dodaj kanał") }
+        ) { Text(if (busy) stringResource(R.string.checking) else stringResource(R.string.add_btn)) }
         message?.let { Text(it, color = if (ok) cs.tertiary else cs.error, fontSize = 13.sp) }
     }
 }

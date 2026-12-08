@@ -1,5 +1,8 @@
 package dev.pioogle.discover.widget
 
+import androidx.glance.LocalContext
+import dev.pioogle.discover.R
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -78,7 +81,7 @@ class NewsWidget : GlanceAppWidget() {
                 style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold),
             )
             if (rows.isEmpty()) {
-                Text("Brak wiadomosci", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp))
+                Text(LocalContext.current.getString(R.string.widget_empty), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp))
             } else {
                 LazyColumn {
                     items(rows) { r ->
