@@ -9,7 +9,8 @@ Kod: [`android/`](../android). Pakiet `dev.pioogle.discover`, minSdk 26, AGP 9.2
 | Widżet 4×2 (Glance), lista 8 wiadomości z `/v1/feed` | `widget/NewsWidget.kt` | kompiluje się, **niesprawdzony na urządzeniu** |
 | Usługa feedu (`ILauncherOverlay`) | `overlay/OverlayService.kt` | kompiluje się, **niesprawdzona na urządzeniu** |
 | Kontrakt AIDL | `aidl/com/google/android/libraries/launcherclient/` | zweryfikowany z kodem Lawnchair (`16-dev`) |
-| Klient HTTP | `data/FeedRepository.kt` | prosty `HttpURLConnection` |
+| Dane i filtry (tematy, język, źródła, własne RSS) | `data/FeedRepository.kt`, `data/Prefs.kt`, `data/Rss.kt` | kompiluje się, niesprawdzone na urządzeniu |
+| Ekran ustawień (Compose) | `ui/SettingsScreen.kt`, `MainActivity.kt` | kompiluje się, niesprawdzony na urządzeniu |
 
 `./gradlew :app:assembleDebug` daje działający plik APK (zbudowany lokalnie, 7,9 MB). Nic nie było uruchamiane na telefonie ani emulatorze.
 

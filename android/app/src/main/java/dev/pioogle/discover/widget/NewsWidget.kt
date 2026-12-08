@@ -38,6 +38,7 @@ import androidx.glance.text.TextStyle
 import dev.pioogle.discover.data.Card
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
+import dev.pioogle.discover.data.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -51,18 +52,20 @@ class NewsWidget : GlanceAppWidget() {
         const val TTL_MS = 10 * 60 * 1000L
         var cachedRows: List<Row2>? = null
         var cachedAt = 0L
+        var cachedRev = -1
     }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // Launcher potrafi odpytywac widzet przy kazdym odblokowaniu; swieze dane z pamieci oszczedzaja siec i przeladowania.
+        Prefs.init(context)
         val cached = cachedRows
-        val rows = if (cached != null && SystemClock.elapsedRealtime() - cachedAt < TTL_MS) cached else withContext(Dispatchers.IO) {
+        val rows = if (cached != null && cachedRev == Prefs.revision && SystemClock.elapsedRealtime() - cachedAt < TTL_MS) cached else withContext(Dispatchers.IO) {
             val cards = runCatching { FeedRepository.load(8) }.getOrDefault(emptyList())
             // Miniatury pobieramy rownolegle; male (192 px), bo RemoteViews ma limit pamieci.
             coroutineScope {
                 cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 192) }) } }.awaitAll()
             }
-        }.also { if (it.isNotEmpty()) { cachedRows = it; cachedAt = SystemClock.elapsedRealtime() } }
+        }.also { if (it.isNotEmpty()) { cachedRows = it; cachedRev = Prefs.revision; cachedAt = SystemClock.elapsedRealtime() } }
         provideContent { Content(rows) }
     }
 

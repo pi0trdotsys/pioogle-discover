@@ -5,6 +5,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Outline
 import android.net.Uri
 import android.os.Bundle
@@ -35,6 +36,7 @@ import com.google.android.libraries.launcherclient.ILauncherOverlayCallback
 import dev.pioogle.discover.data.Card
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
+import dev.pioogle.discover.data.Prefs
 import kotlin.concurrent.thread
 
 /**
@@ -63,6 +65,12 @@ class OverlayService : Service() {
     private var limit = PAGE
     private var loading = false
     private var exhausted = false
+    private var shownRevision = -1
+
+    override fun onCreate() {
+        super.onCreate()
+        Prefs.init(this)
+    }
 
     override fun onBind(intent: Intent): IBinder? {
         // Launcher podaje app://<pakiet>:<uid>?v=7&cv=9 - akceptujemy v>=3.
@@ -163,14 +171,24 @@ class OverlayService : Service() {
         root?.translationX = -(1f - p) * width
         root?.visibility = if (p > 0f) View.VISIBLE else View.INVISIBLE
         if (p > 0f && !contentBuilt) buildContent()
+        else if (p > 0f && contentBuilt && shownRevision != Prefs.revision) reloadForNewSettings()
         runCatching { callback?.overlayScrollChanged(p) }
     }
 
     // ---- dane ----
 
+    private fun reloadForNewSettings() {
+        items = emptyList()
+        limit = PAGE
+        exhausted = false
+        list?.let { while (it.childCount > 1) it.removeViewAt(1) }
+        showInitial()
+    }
+
     private fun showInitial() {
+        shownRevision = Prefs.revision
         val cached = cache
-        if (cached != null && SystemClock.elapsedRealtime() - cachedAt < CACHE_TTL_MS) {
+        if (cached != null && cacheRevision == Prefs.revision && SystemClock.elapsedRealtime() - cachedAt < CACHE_TTL_MS) {
             items = cached
             render()
         } else {
@@ -214,6 +232,7 @@ class OverlayService : Service() {
                     }
                     if (mode != Mode.MORE) {
                         cache = items
+                        cacheRevision = Prefs.revision
                         cachedAt = SystemClock.elapsedRealtime()
                     }
                     render()
@@ -239,7 +258,11 @@ class OverlayService : Service() {
         items.forEach { c ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(0xFF1E2430.toInt())
+                background = GradientDrawable().apply {
+                    setColor(0xCC1A2140.toInt())
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), 0x26FFFFFF)
+                }
                 clipToOutline = true
                 outlineProvider = roundedOutline(dp(16))
                 setOnClickListener { open(c.url) }
@@ -302,7 +325,7 @@ class OverlayService : Service() {
         }
         val sr = SwipeRefreshLayout(this).apply {
             setColorSchemeColors(0xFF4285F4.toInt(), 0xFFEA4335.toInt(), 0xFFFBBC05.toInt(), 0xFF34A853.toInt())
-            setProgressBackgroundColorSchemeColor(0xFF1E2430.toInt())
+            setProgressBackgroundColorSchemeColor(0xFF1A2140.toInt())
             setProgressViewOffset(false, statusBarHeight(), statusBarHeight() + dp(64))
             setOnRefreshListener { fetch(Mode.REFRESH) }
             addView(scroll)
@@ -353,7 +376,12 @@ class OverlayService : Service() {
         private var startProgress = 1f
         private var dragging = false
 
-        init { setBackgroundColor(0xFF0F131A.toInt()) }
+        init {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF070B18.toInt(), 0xFF0E1330.toInt(), 0xFF1A1240.toInt()),
+            )
+        }
 
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
             when (ev.actionMasked) {
@@ -397,5 +425,6 @@ class OverlayService : Service() {
         const val CACHE_TTL_MS = 5 * 60 * 1000L
         var cache: List<Card>? = null
         var cachedAt = 0L
+        var cacheRevision = -1
     }
 }

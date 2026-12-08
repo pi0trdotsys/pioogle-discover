@@ -1,24 +1,42 @@
 package dev.pioogle.discover
 
-import android.app.Activity
+import android.graphics.Color
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import android.os.Bundle
-import android.widget.TextView
+import androidx.glance.appwidget.updateAll
+import dev.pioogle.discover.data.Prefs
+import dev.pioogle.discover.ui.PioogleTheme
+import dev.pioogle.discover.ui.SettingsScreen
+import dev.pioogle.discover.widget.NewsWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-/** Minimalny ekran startowy: instrukcja podpiecia feedu w Lawnchair. */
-class MainActivity : Activity() {
+/** Ekran ustawien: jezyk, tematy, zrodla i wlasne kanaly RSS. */
+class MainActivity : ComponentActivity() {
+    private var startRevision = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        setContentView(TextView(this).apply {
-            setPadding(pad, pad * 2, pad, pad)
-            setTextColor(0xFFFFFFFF.toInt())
-            setBackgroundColor(0xFF0F131A.toInt())
-            textSize = 16f
-            text = "Pioogle Discover 0.1.5 beta\n\n" +
-                "1. W Lawnchair wlacz w menu Debug opcje ignorowania bialej listy feedu.\n" +
-                "2. W ustawieniach Lawnchair wybierz dostawce feedu: Pioogle Discover.\n" +
-                "3. Przesun palcem w prawo od lewej krawedzi ekranu glownego.\n\n" +
-                "Widzet dodasz z listy widzetow."
-        })
+        Prefs.init(this)
+        startRevision = Prefs.revision
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
+        setContent { PioogleTheme { SettingsScreen() } }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Zmienione ustawienia: odswiez widzet (panel odswieza sie sam przy nastepnym otwarciu).
+        if (Prefs.revision != startRevision) {
+            startRevision = Prefs.revision
+            val app = applicationContext
+            CoroutineScope(Dispatchers.Default).launch { runCatching { NewsWidget().updateAll(app) } }
+        }
     }
 }
