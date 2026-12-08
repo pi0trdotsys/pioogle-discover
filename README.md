@@ -7,7 +7,7 @@ ranked **on your device**, with no account and no tracking. Built primarily for 
 [Lawnchair](https://github.com/LawnchairLauncher/lawnchair) launcher.
 
 > **Status: design mockup + core logic.** The web mockup and the TypeScript core work and are tested.
-> The Android overlay/widget and the edge API are in progress (see [Roadmap](#roadmap)). Nothing here
+> The Android overlay/widget builds but is untested on a device; the edge API is not deployed (see [Roadmap](#roadmap)). Nothing here
 > has been run on a real Android device yet.
 
 ## Screenshots
@@ -39,7 +39,7 @@ More: [all English screenshots](docs/screenshots/en) · [wszystkie zrzuty po pol
 apps/web/          Web mockup (TanStack Start + React + Tailwind), PL/EN, mock data
 packages/core/     @pioogle/core – RSS/Atom parsing, dedupe, profile, ranking (TypeScript, no deps)
 workers/api/       Edge API (Cloudflare Workers + cron + D1)
-android/           Glance widget + Lawnchair overlay service          [in progress]
+android/           Glance widget + Lawnchair overlay service          [builds, untested on a device]
 docs/              Architecture, deployment, screenshots
 ```
 
@@ -68,8 +68,8 @@ Details and caveats: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md) (Polish).
 | 0 | `@pioogle/core` + tests | done |
 | 1 | Web mockup, PL/EN, screenshots | done |
 | 2 | Edge API (Workers + cron + D1) | done, verified locally, not deployed |
-| 3 | Mockup uses the real `@pioogle/core` | in progress |
-| 4 | Android widget (Glance) + overlay service | in progress, needs a device with Lawnchair to verify |
+| 3 | Mockup uses the real `@pioogle/core` | done (tests, typecheck, build pass) |
+| 4 | Android widget (Glance) + overlay service | APK builds; needs a device with Lawnchair to verify, see [docs/ANDROID.md](docs/ANDROID.md) |
 
 ## Name and trademarks
 

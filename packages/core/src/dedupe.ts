@@ -22,10 +22,18 @@ export function clusterArticles(articles: Article[], threshold = 0.6): Cluster[]
   const sorted = [...articles].sort((a, b) => b.publishedAt - a.publishedAt);
   const clusters: { cluster: Cluster; tokens: Set<string> }[] = [];
   const byUrl = new Map<string, Cluster>();
+  const byKey = new Map<string, Cluster>();
 
   for (const art of sorted) {
     const dup = byUrl.get(art.url);
     if (dup) continue; // identyczny URL z innego feedu – pomijamy
+
+    const keyed = art.storyKey ? byKey.get(art.storyKey) : undefined;
+    if (keyed) {
+      keyed.others.push(art);
+      byUrl.set(art.url, keyed);
+      continue;
+    }
 
     const tokens = titleTokens(art.title);
     let target: Cluster | undefined;
@@ -43,6 +51,7 @@ export function clusterArticles(articles: Article[], threshold = 0.6): Cluster[]
       const cluster: Cluster = { lead: art, others: [] };
       clusters.push({ cluster, tokens });
       byUrl.set(art.url, cluster);
+      if (art.storyKey) byKey.set(art.storyKey, cluster);
       continue;
     }
     byUrl.set(art.url, target);

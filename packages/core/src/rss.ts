@@ -87,13 +87,14 @@ export function parseFeed(xml: string, source: Source, now: number = Date.now())
       now, // ucinamy daty z przyszłości
     );
 
+    const imageUrl = firstImage(block, html);
     out.push({
       id: hashId(url),
       sourceId: source.id,
       title,
       url,
       summary,
-      imageUrl: firstImage(block, html),
+      ...(imageUrl ? { imageUrl } : {}),
       publishedAt,
       topic: guessTopic(`${title} ${summary}`, source.defaultTopic),
     });

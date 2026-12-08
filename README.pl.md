@@ -7,7 +7,7 @@ uszeregowane **na Twoim urządzeniu**, bez konta i bez śledzenia. Zrobione gł�
 [Lawnchair](https://github.com/LawnchairLauncher/lawnchair).
 
 > **Status: makieta + logika rdzenia.** Makieta webowa i rdzeń w TypeScript działają i są przetestowane.
-> Overlay i widżet na Androida oraz edge API są w trakcie (zob. [Plan](#plan)). Nic nie było jeszcze
+> Overlay i widżet na Androida budują się, ale nie były testowane na telefonie; edge API nie jest wdrożone (zob. [Plan](#plan)). Nic nie było jeszcze
 > uruchamiane na prawdziwym telefonie.
 
 ## Zrzuty ekranu
@@ -39,7 +39,7 @@ Więcej: [wszystkie zrzuty po polsku](docs/screenshots/pl) · [all English scree
 apps/web/          Makieta webowa (TanStack Start + React + Tailwind), PL/EN, dane przykładowe
 packages/core/     @pioogle/core – parsowanie RSS/Atom, deduplikacja, profil, ranking (TypeScript, bez zależności)
 workers/api/       Edge API (Cloudflare Workers + cron + D1)
-android/           Widżet Glance + usługa overlay dla Lawnchair         [w trakcie]
+android/           Widżet Glance + usługa overlay dla Lawnchair         [buduje się, bez testu na telefonie]
 docs/              Architektura, wdrożenie, zrzuty ekranu
 ```
 
@@ -68,8 +68,8 @@ Szczegóły i zastrzeżenia: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
 | 0 | `@pioogle/core` + testy | gotowe |
 | 1 | Makieta webowa, PL/EN, zrzuty ekranu | gotowe |
 | 2 | Edge API (Workers + cron + D1) | gotowe, sprawdzone lokalnie, niewdrożone |
-| 3 | Makieta na prawdziwym `@pioogle/core` | w trakcie |
-| 4 | Widżet Android (Glance) + usługa overlay | w trakcie, do weryfikacji na telefonie z Lawnchair |
+| 3 | Makieta na prawdziwym `@pioogle/core` | gotowe (testy, typecheck i build przechodzą) |
+| 4 | Widżet Android (Glance) + usługa overlay | APK się buduje; wymaga telefonu z Lawnchair, zob. [docs/ANDROID.md](docs/ANDROID.md) |
 
 ## Nazwa i znaki towarowe
 

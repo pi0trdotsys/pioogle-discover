@@ -28,6 +28,8 @@ export interface Article {
   url: string;
   summary: string;
   imageUrl?: string;
+  /** Opcjonalny klucz historii, gdy znamy go z góry (np. z ingestu); łączy wpisy bez podobnych tytułów. */
+  storyKey?: string;
   publishedAt: number; // epoch ms
   topic: Topic;
 }

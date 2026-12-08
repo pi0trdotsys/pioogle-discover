@@ -3,8 +3,9 @@ import { MOCK_ARTICLES, MOCK_SOURCES } from "./mockData";
 import { TOPIC_SHORT, sourcesPl } from "./topics";
 import { ARTICLES_EN } from "./mockData.en";
 import { getLang, tr } from "./i18n";
+import { applyEvents, buildFeed, emptyProfile as coreEmptyProfile } from "@pioogle/core";
 
-/** Contract to be swapped later for the real @pioogle/core package. */
+/** Kontrakt serwisu; ranking liczy prawdziwy @pioogle/core. */
 export interface FeedService {
   getFeed(opts?: { limit?: number }): Promise<FeedItem[]>;
   record(event: FeedEvent): Promise<void>;
@@ -28,13 +29,17 @@ const PROFILE_KEY = "pioogle.profile.v1";
 const SOURCES_KEY = "pioogle.customSources.v1";
 const WEIGHTS_KEY = "pioogle.sourceWeights.v1";
 
-export const emptyProfile = (): UserProfile => ({
-  topicAffinity: {},
-  sourceBias: {},
-  hiddenSources: [],
-  mutedKeywords: [],
-  updatedAt: Date.now(),
-});
+export const emptyProfile = (): UserProfile => coreEmptyProfile();
+
+/** Powody z core sa po polsku; tu mapujemy je na wersje jezykowe UI. */
+function localizeReason(r: string, sourcesCount: number): string {
+  if (r.startsWith("Lubisz: ")) {
+    const topic = r.slice(8) as Topic;
+    return tr("Lubisz: {t}", { t: TOPIC_SHORT[topic] ?? topic });
+  }
+  if (/^Opisuje \d+ /.test(r)) return tr("Opisuje {n} {s}", { n: sourcesCount, s: sourcesPl(sourcesCount) });
+  return tr(r);
+}
 
 export interface Storage {
   get(key: string): string | null;
@@ -50,17 +55,7 @@ const browserStorage: Storage = {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Affinity change per event type. */
-export const EVENT_DELTA: Record<FeedEvent["type"], number> = {
-  view: 0.01,
-  click: 0.1,
-  dwell: 0, // computed from seconds
-  like: 0.2,
-  hide: -0.3,
-  mute_source: 0,
-};
-
-export function createMockFeedService(storage: Storage = browserStorage, now: () => number = Date.now): PioogleService {
+export function createFeedService(storage: Storage = browserStorage, now: () => number = Date.now): PioogleService {
   const read = <T>(k: string, fallback: T): T => {
     try {
       const raw = storage.get(k);
@@ -83,81 +78,32 @@ export function createMockFeedService(storage: Storage = browserStorage, now: ()
     async getFeed(opts) {
       const t = now();
       const profile = loadProfile();
-      const sources = allSources();
-      const byId = new Map(sources.map((s) => [s.id, s]));
-      const muted = profile.mutedKeywords.map((k) => k.toLowerCase());
-
-      const candidates = MOCK_ARTICLES.filter((a) => {
-        const src = byId.get(a.sourceId);
-        if (!src || src.weight <= 0) return false;
-        if (profile.hiddenSources.includes(a.sourceId)) return false;
-        const en = ARTICLES_EN[a.id];
-        const text = `${a.title} ${a.summary} ${en?.title ?? ""} ${en?.summary ?? ""}`.toLowerCase();
-        return !muted.some((k) => k && text.includes(k));
-      });
-
-      const scored = candidates.map((seed) => {
+      const sources = allSources().filter((s) => s.weight > 0);
+      const known = new Set(sources.map((s) => s.id));
+      const articles: Article[] = MOCK_ARTICLES.filter((seed) => known.has(seed.sourceId)).map((seed) => {
         const en = getLang() === "en" ? ARTICLES_EN[seed.id] : undefined;
-        const article: Article = {
+        return {
           id: seed.id,
           sourceId: seed.sourceId,
           title: en?.title ?? seed.title,
           url: `https://pioogle.example/a/${seed.id}`,
           summary: en?.summary ?? seed.summary,
-          imageUrl: seed.image,
+          ...(seed.image ? { imageUrl: seed.image } : {}),
+          ...(seed.cluster ? { storyKey: seed.cluster } : {}),
           publishedAt: t - seed.minutesAgo * 60000,
           topic: seed.topic,
         };
-        const hours = seed.minutesAgo / 60;
-        const recency = Math.exp(-hours / 12);
-        const affinity = profile.topicAffinity[seed.topic] ?? 0;
-        const bias = profile.sourceBias[seed.sourceId] ?? 0;
-        const weight = byId.get(seed.sourceId)?.weight ?? 1;
-        const score = recency * (1 + affinity) * weight * (1 + bias);
-        return { seed, article, score, affinity, weight };
       });
-
-      // Cluster duplicates: keep best-scoring article, list the rest as alsoCoveredBy.
-      const clusters = new Map<string, typeof scored>();
-      for (const s of scored) {
-        const key = s.seed.cluster ?? s.seed.id;
-        clusters.set(key, [...(clusters.get(key) ?? []), s]);
-      }
-
-      const items: FeedItem[] = [];
-      for (const group of clusters.values()) {
-        group.sort((a, b) => b.score - a.score);
-        const [top, ...rest] = group;
-        if (!top) continue;
-        const reasons: string[] = [];
-        if (top.seed.minutesAgo <= 180) reasons.push(tr("Świeże"));
-        if (top.affinity >= 0.5) reasons.push(tr("Lubisz: {t}", { t: TOPIC_SHORT[top.seed.topic] }));
-        if (group.length > 1) reasons.push(tr("Opisuje {n} {s}", { n: group.length, s: sourcesPl(group.length) }));
-        if (top.weight >= 1.3) reasons.push(tr("Zaufane źródło"));
-        items.push({
-          article: top.article,
-          score: Math.round(top.score * (1 + 0.15 * (group.length - 1)) * 1000) / 1000,
-          reasons,
-          alsoCoveredBy: rest.map((r) => byId.get(r.seed.sourceId)?.name ?? r.seed.sourceId),
-        });
-      }
-      items.sort((a, b) => b.score - a.score);
-      return items.slice(0, opts?.limit ?? 50);
+      // Prawdziwy ranking z @pioogle/core (ten sam, co liczy Edge API i aplikacja na Androidzie).
+      const items = buildFeed(articles, sources, profile, t, { limit: opts?.limit ?? 50, maxAgeH: 24 * 14 });
+      return items.map((it) => ({
+        ...it,
+        reasons: it.reasons.map((r) => localizeReason(r, it.alsoCoveredBy.length + 1)),
+      }));
     },
 
     async record(event) {
-      const p = loadProfile();
-      const { topic, sourceId } = event.article;
-      if (event.type === "mute_source") {
-        if (!p.hiddenSources.includes(sourceId)) p.hiddenSources.push(sourceId);
-      } else {
-        const delta = event.type === "dwell" ? Math.min(0.15, (event.seconds ?? 0) * 0.005) : EVENT_DELTA[event.type];
-        p.topicAffinity[topic] = clamp((p.topicAffinity[topic] ?? 0) + delta, -1, 2);
-        if (event.type === "hide") p.sourceBias[sourceId] = clamp((p.sourceBias[sourceId] ?? 0) - 0.1, -0.9, 1);
-        if (event.type === "click" || event.type === "like")
-          p.sourceBias[sourceId] = clamp((p.sourceBias[sourceId] ?? 0) + 0.05, -0.9, 1);
-      }
-      saveProfile(p);
+      saveProfile(applyEvents(loadProfile(), [event], now()));
     },
 
     async getProfile() {
@@ -203,7 +149,7 @@ export function createMockFeedService(storage: Storage = browserStorage, now: ()
 
     async setTopicAffinity(topics) {
       const p = loadProfile();
-      p.topicAffinity = Object.fromEntries(topics.map((t) => [t, 1]));
+      p.topicAffinity = Object.fromEntries(topics.map((t) => [t, 0.9]));
       saveProfile(p);
     },
 
@@ -220,7 +166,7 @@ export function createMockFeedService(storage: Storage = browserStorage, now: ()
   return service;
 }
 
-export const feedService: PioogleService = createMockFeedService();
+export const feedService: PioogleService = createFeedService();
 
 /** Parse OPML text into feed entries. */
 export function parseOpml(xml: string): { name: string; feedUrl: string }[] {

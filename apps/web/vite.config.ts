@@ -9,7 +9,14 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+import path from "node:path";
+
 export default defineConfig({
+  vite: {
+    resolve: {
+      alias: { "@pioogle/core": path.resolve(__dirname, "../../packages/core/src/index.ts") },
+    },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

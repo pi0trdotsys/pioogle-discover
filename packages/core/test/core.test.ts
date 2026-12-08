@@ -138,3 +138,12 @@ test("personalizacja: polubiony temat wyprzedza neutralny przy podobnej świeżo
   assert.equal(feed[0]!.article.id, "g");
   assert.ok(feed[0]!.reasons.some((r) => r.startsWith("Lubisz")));
 });
+
+test("klastrowanie: storyKey łączy wpisy o różnych tytułach", () => {
+  const a = { ...art("1", "a", "Nowy model AI rozumie polski", 1, "tech"), storyKey: "ai" };
+  const b = { ...art("2", "b", "Premiera modelu językowego", 2, "tech"), storyKey: "ai" };
+  const c = art("3", "c", "Zupełnie inny temat o kosmosie", 3, "science");
+  const feed = buildFeed([a, b, c], [src("a", "tech"), src("b", "tech"), src("c", "science")], emptyProfile(NOW), NOW);
+  assert.equal(feed.length, 2);
+  assert.equal(feed.find((i) => i.article.id === "1")!.alsoCoveredBy.length, 1);
+});
