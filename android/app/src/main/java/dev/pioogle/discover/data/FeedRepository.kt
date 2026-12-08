@@ -12,6 +12,7 @@ data class Card(
     val source: String,
     val publishedAt: Long,
     val reason: String?,
+    val imageUrl: String?,
 )
 
 /** Pobiera /v1/feed z Edge API. Wywoluj z watku w tle. */
@@ -37,6 +38,7 @@ object FeedRepository {
                     url = a.getString("url"),
                     source = a.optString("sourceId"),
                     publishedAt = a.getLong("publishedAt"),
+                    imageUrl = a.optString("imageUrl").takeIf { it.startsWith("http") },
                     reason = if (reasons != null && reasons.length() > 0) reasons.getString(0) else null,
                 )
             }

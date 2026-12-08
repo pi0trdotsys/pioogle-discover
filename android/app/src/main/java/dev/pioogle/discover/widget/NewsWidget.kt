@@ -2,6 +2,7 @@ package dev.pioogle.discover.widget
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -9,36 +10,55 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.color.ColorProvider
 import dev.pioogle.discover.data.Card
 import dev.pioogle.discover.data.FeedRepository
+import dev.pioogle.discover.data.ImageLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+
+private data class Row2(val card: Card, val thumb: Bitmap?)
 
 class NewsWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val cards = withContext(Dispatchers.IO) { runCatching { FeedRepository.load(8) }.getOrDefault(emptyList()) }
-        provideContent { Content(cards) }
+        val rows = withContext(Dispatchers.IO) {
+            val cards = runCatching { FeedRepository.load(8) }.getOrDefault(emptyList())
+            // Miniatury pobieramy rownolegle; male (192 px), bo RemoteViews ma limit pamieci.
+            coroutineScope {
+                cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 192) }) } }.awaitAll()
+            }
+        }
+        provideContent { Content(rows) }
     }
 
     @Composable
-    private fun Content(cards: List<Card>) {
+    private fun Content(rows: List<Row2>) {
         Column(
             GlanceModifier.fillMaxSize().background(Color(0xFF0F131A)).cornerRadius(24.dp).padding(12.dp),
         ) {
@@ -46,18 +66,29 @@ class NewsWidget : GlanceAppWidget() {
                 "Pioogle Discover",
                 style = TextStyle(color = ColorProvider(Color(0xFF7FB2FF), Color(0xFF7FB2FF)), fontSize = 12.sp, fontWeight = FontWeight.Bold),
             )
-            if (cards.isEmpty()) {
+            if (rows.isEmpty()) {
                 Text("Brak wiadomosci", style = TextStyle(color = ColorProvider(Color.LightGray, Color.LightGray), fontSize = 14.sp))
             } else {
                 LazyColumn {
-                    items(cards) { c ->
-                        Column(
+                    items(rows) { r ->
+                        Row(
                             GlanceModifier.fillMaxWidth().padding(vertical = 6.dp).clickable(
-                                actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(c.url))),
+                                actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.card.url))),
                             ),
                         ) {
-                            Text(c.source.uppercase(), style = TextStyle(color = ColorProvider(Color.Gray, Color.Gray), fontSize = 10.sp))
-                            Text(c.title, maxLines = 2, style = TextStyle(color = ColorProvider(Color.White, Color.White), fontSize = 14.sp))
+                            if (r.thumb != null) {
+                                Image(
+                                    provider = ImageProvider(r.thumb),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = GlanceModifier.size(64.dp).cornerRadius(12.dp),
+                                )
+                                Spacer(GlanceModifier.width(10.dp))
+                            }
+                            Column {
+                                Text(r.card.source.uppercase(), style = TextStyle(color = ColorProvider(Color.Gray, Color.Gray), fontSize = 10.sp))
+                                Text(r.card.title, maxLines = 3, style = TextStyle(color = ColorProvider(Color.White, Color.White), fontSize = 14.sp))
+                            }
                         }
                     }
                 }

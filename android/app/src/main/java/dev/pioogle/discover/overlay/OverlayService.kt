@@ -1,18 +1,24 @@
 package dev.pioogle.discover.overlay
 
+import android.animation.ValueAnimator
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Outline
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -20,6 +26,7 @@ import com.google.android.libraries.launcherclient.ILauncherOverlay
 import com.google.android.libraries.launcherclient.ILauncherOverlayCallback
 import dev.pioogle.discover.data.Card
 import dev.pioogle.discover.data.FeedRepository
+import dev.pioogle.discover.data.ImageLoader
 import kotlin.concurrent.thread
 
 /**
@@ -36,6 +43,12 @@ class OverlayService : Service() {
     private var width = 0
     private var loaded = false
 
+    private var progress = 0f
+    private var animator: ValueAnimator? = null
+    private var lastScrollProgress = 0f
+    private var lastScrollTime = 0L
+    private var velocity = 0f // postep na sekunde (dodatni = otwieranie)
+
     override fun onBind(intent: Intent): IBinder? {
         // Launcher podaje app://<pakiet>:<uid>?v=7&cv=9 - akceptujemy v>=3.
         val v = Uri.parse(intent.dataString ?: return null).getQueryParameter("v")?.toIntOrNull() ?: 0
@@ -43,9 +56,9 @@ class OverlayService : Service() {
     }
 
     private val binder = object : ILauncherOverlay.Stub() {
-        override fun startScroll() {}
-        override fun onScroll(progress: Float) { main.post { slide(progress) } }
-        override fun endScroll() {}
+        override fun startScroll() { main.post { animator?.cancel(); velocity = 0f; lastScrollTime = 0L } }
+        override fun onScroll(progress: Float) { main.post { trackVelocity(progress); setProgress(progress) } }
+        override fun endScroll() { main.post { settle() } }
         override fun windowAttached(lp: WindowManager.LayoutParams, cb: ILauncherOverlayCallback, flags: Int) {
             main.post { attach(lp, cb) }
         }
@@ -55,8 +68,8 @@ class OverlayService : Service() {
             main.post { attach(lp, cb) }
         }
         override fun windowDetached(isChangingConfigurations: Boolean) { main.post { detach() } }
-        override fun closeOverlay(flags: Int) { main.post { slide(0f) } }
-        override fun openOverlay(flags: Int) { main.post { slide(1f) } }
+        override fun closeOverlay(flags: Int) { main.post { animateTo(0f, flags and 1 != 0) } }
+        override fun openOverlay(flags: Int) { main.post { animateTo(1f, flags and 1 != 0) } }
         override fun onPause() {}
         override fun onResume() {}
         override fun requestVoiceDetection(start: Boolean) {}
@@ -75,22 +88,58 @@ class OverlayService : Service() {
         val view = buildView()
         root = view
         width = resources.displayMetrics.widthPixels
+        progress = 0f
         view.translationX = -width.toFloat()
         view.visibility = View.INVISIBLE
         // Okno dziedziczy token launchera z lp (typ aplikacyjny).
         wm?.addView(view, lp)
-        runCatching { cb.overlayStatusChanged(1) } // wzorzec Google: 1 = nakladka podpieta
+        runCatching { cb.overlayStatusChanged(1) } // 1 = nakladka podpieta (klient uwzglednia scroll tylko z ta flaga)
     }
 
     private fun detach() {
+        animator?.cancel()
         root?.let { runCatching { wm?.removeView(it) } }
         root = null
         callback = null
         loaded = false
     }
 
-    private fun slide(progress: Float) {
-        val p = progress.coerceIn(0f, 1f)
+    private fun trackVelocity(p: Float) {
+        val now = SystemClock.uptimeMillis()
+        if (lastScrollTime != 0L && now > lastScrollTime) {
+            velocity = (p - lastScrollProgress) / ((now - lastScrollTime) / 1000f)
+        }
+        lastScrollProgress = p
+        lastScrollTime = now
+    }
+
+    /** Po puszczeniu palca launcher nie dokancza ruchu: to usluga musi domknac lub zamknac panel. */
+    private fun settle() {
+        val open = when {
+            velocity > 0.8f -> true
+            velocity < -0.8f -> false
+            else -> progress >= 0.3f
+        }
+        animateTo(if (open) 1f else 0f, true)
+    }
+
+    private fun animateTo(target: Float, animate: Boolean) {
+        animator?.cancel()
+        if (!animate || root == null) {
+            setProgress(target)
+            return
+        }
+        animator = ValueAnimator.ofFloat(progress, target).apply {
+            duration = (220 + 180 * kotlin.math.abs(target - progress)).toLong()
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { setProgress(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    private fun setProgress(value: Float) {
+        val p = value.coerceIn(0f, 1f)
+        progress = p
         root?.translationX = -(1f - p) * width
         root?.visibility = if (p > 0f) View.VISIBLE else View.INVISIBLE
         if (p > 0f) ensureLoaded()
@@ -114,21 +163,50 @@ class OverlayService : Service() {
     private fun render(cards: List<Card>) {
         val l = list ?: return
         while (l.childCount > 1) l.removeViewAt(1)
+        val imageWidth = width - dp(24)
         cards.forEach { c ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
                 setBackgroundColor(0xFF1E2430.toInt())
+                clipToOutline = true
+                outlineProvider = roundedOutline(dp(16))
                 setOnClickListener {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(c.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
-            card.addView(label(c.source.uppercase(), 11f, 0xFF7FB2FF.toInt()))
-            card.addView(label(c.title, 16f, Color.WHITE))
-            c.reason?.let { card.addView(label(it, 12f, Color.GRAY)) }
+            if (c.imageUrl != null) {
+                val image = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(0xFF2A3140.toInt())
+                    visibility = View.GONE
+                }
+                card.addView(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, imageWidth * 9 / 16))
+                loadImage(image, c.imageUrl, imageWidth)
+            }
+            val text = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(12), dp(16), dp(14))
+            }
+            text.addView(label(c.source.uppercase(), 11f, 0xFF7FB2FF.toInt()))
+            text.addView(label(c.title, 17f, Color.WHITE))
+            c.reason?.let { text.addView(label(it, 12f, Color.GRAY)) }
+            card.addView(text)
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.setMargins(dp(12), dp(6), dp(12), dp(6))
             l.addView(card, lp)
+        }
+    }
+
+    private fun loadImage(view: ImageView, url: String, targetWidth: Int) {
+        thread {
+            val bmp = ImageLoader.load(url, targetWidth)
+            if (bmp != null) main.post { view.setImageBitmap(bmp); view.visibility = View.VISIBLE }
+        }
+    }
+
+    private fun roundedOutline(radius: Int) = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            outline.setRoundRect(0, 0, view.width, view.height, radius.toFloat())
         }
     }
 
