@@ -2,6 +2,7 @@ package dev.pioogle.discover.overlay
 
 import android.animation.ValueAnimator
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Outline
@@ -15,7 +16,9 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
@@ -25,6 +28,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.libraries.launcherclient.ILauncherOverlay
 import com.google.android.libraries.launcherclient.ILauncherOverlayCallback
@@ -42,18 +46,23 @@ class OverlayService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var callback: ILauncherOverlayCallback? = null
     private var wm: WindowManager? = null
-    private var root: FrameLayout? = null
+    private var root: SwipeCloseLayout? = null
     private var list: LinearLayout? = null
     private var refresh: SwipeRefreshLayout? = null
     private var contentBuilt = false
     private var width = 0
-    private var loaded = false
 
     private var progress = 0f
     private var animator: ValueAnimator? = null
     private var lastScrollProgress = 0f
     private var lastScrollTime = 0L
     private var velocity = 0f // postep na sekunde (dodatni = otwieranie)
+
+    // Stan listy artykulow.
+    private var items: List<Card> = emptyList()
+    private var limit = PAGE
+    private var loading = false
+    private var exhausted = false
 
     override fun onBind(intent: Intent): IBinder? {
         // Launcher podaje app://<pakiet>:<uid>?v=7&cv=9 - akceptujemy v>=3.
@@ -88,14 +97,14 @@ class OverlayService : Service() {
     }
 
     private fun attach(lp: WindowManager.LayoutParams, cb: ILauncherOverlayCallback) {
+        // Launcher potrafi podpiac okno ponownie przy kazdym odblokowaniu; nie przebudowuj, jesli to to samo okno.
+        if (root != null && callback === cb) return
         detach()
         callback = cb
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val view = FrameLayout(this).apply { setBackgroundColor(0xFF0F131A.toInt()) } // lekka powloka; tresc budowana przy pierwszym otwarciu
+        // Lekka powloka; tresc budowana przy pierwszym otwarciu.
+        val view = SwipeCloseLayout(this)
         root = view
-        contentBuilt = false
-        list = null
-        refresh = null
         width = resources.displayMetrics.widthPixels
         progress = 0f
         view.translationX = -width.toFloat()
@@ -110,7 +119,6 @@ class OverlayService : Service() {
         root?.let { runCatching { wm?.removeView(it) } }
         root = null
         callback = null
-        loaded = false
         contentBuilt = false
         list = null
         refresh = null
@@ -155,48 +163,86 @@ class OverlayService : Service() {
         root?.translationX = -(1f - p) * width
         root?.visibility = if (p > 0f) View.VISIBLE else View.INVISIBLE
         if (p > 0f && !contentBuilt) buildContent()
-        if (p > 0f) ensureLoaded()
         runCatching { callback?.overlayScrollChanged(p) }
     }
 
-    private fun ensureLoaded(force: Boolean = false) {
-        if (loaded && !force) return
+    // ---- dane ----
+
+    private fun showInitial() {
         val cached = cache
-        if (!force && cached != null && SystemClock.elapsedRealtime() - cachedAt < CACHE_TTL_MS) {
-            loaded = true
-            render(cached)
+        if (cached != null && SystemClock.elapsedRealtime() - cachedAt < CACHE_TTL_MS) {
+            items = cached
+            render()
+        } else {
+            fetch(Mode.INITIAL)
+        }
+    }
+
+    private enum class Mode { INITIAL, REFRESH, MORE }
+
+    private fun fetch(mode: Mode) {
+        if (loading) {
+            if (mode == Mode.REFRESH) refresh?.isRefreshing = false
             return
         }
-        loaded = true
+        loading = true
+        val wanted = when (mode) {
+            Mode.MORE -> limit + PAGE
+            Mode.REFRESH -> maxOf(limit, PAGE)
+            Mode.INITIAL -> PAGE
+        }.coerceAtMost(MAX_ITEMS)
         thread {
-            val cards = runCatching { FeedRepository.load() }
+            val result = runCatching { FeedRepository.load(wanted) }
             main.post {
+                loading = false
                 refresh?.isRefreshing = false
-                cards.onSuccess {
-                    cache = it
-                    cachedAt = SystemClock.elapsedRealtime()
-                    render(it)
+                result.onSuccess { fresh ->
+                    val known = items.map { it.id }.toSet()
+                    val newOnes = fresh.filter { it.id !in known }
+                    limit = wanted
+                    when (mode) {
+                        Mode.INITIAL -> items = fresh
+                        // Odswiezenie: nowe na gore, reszta jak byla.
+                        Mode.REFRESH -> {
+                            items = newOnes + items.filter { old -> fresh.any { it.id == old.id } }.ifEmpty { fresh }
+                            if (newOnes.isEmpty()) toast("Brak nowych artykulow")
+                        }
+                        Mode.MORE -> {
+                            items = items + newOnes
+                            exhausted = newOnes.isEmpty() || wanted >= MAX_ITEMS
+                        }
+                    }
+                    if (mode != Mode.MORE) {
+                        cache = items
+                        cachedAt = SystemClock.elapsedRealtime()
+                    }
+                    render()
                 }.onFailure {
-                    loaded = false
-                    if (cache == null) list?.addView(label("Nie udalo sie pobrac wiadomosci. Pociagnij, aby odswiezyc.", 14f, Color.LTGRAY))
+                    if (items.isEmpty()) {
+                        list?.addView(label("Nie udalo sie pobrac wiadomosci. Pociagnij w dol, aby odswiezyc.", 14f, Color.LTGRAY))
+                    } else {
+                        toast("Brak polaczenia")
+                    }
                 }
             }
         }
     }
 
-    private fun render(cards: List<Card>) {
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    // ---- widok ----
+
+    private fun render() {
         val l = list ?: return
         while (l.childCount > 1) l.removeViewAt(1)
         val imageWidth = width - dp(24)
-        cards.forEach { c ->
+        items.forEach { c ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(0xFF1E2430.toInt())
                 clipToOutline = true
                 outlineProvider = roundedOutline(dp(16))
-                setOnClickListener {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(c.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+                setOnClickListener { open(c.url) }
             }
             if (c.imageUrl != null) {
                 val image = ImageView(this).apply {
@@ -221,6 +267,11 @@ class OverlayService : Service() {
         }
     }
 
+    private fun open(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(intent) }.onFailure { toast("Nie mozna otworzyc artykulu") }
+    }
+
     private fun loadImage(view: ImageView, url: String, targetWidth: Int) {
         thread {
             val bmp = ImageLoader.load(url, targetWidth)
@@ -241,16 +292,24 @@ class OverlayService : Service() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list = content
         content.addView(header())
-        val scroll = ScrollView(this).apply { addView(content) }
+        val scroll = ScrollView(this).apply {
+            addView(content)
+            setOnScrollChangeListener { v, _, y, _, _ ->
+                val sv = v as ScrollView
+                val bottom = sv.getChildAt(0).height - sv.height
+                if (!exhausted && !loading && items.isNotEmpty() && y >= bottom - dp(600)) fetch(Mode.MORE)
+            }
+        }
         val sr = SwipeRefreshLayout(this).apply {
             setColorSchemeColors(0xFF4285F4.toInt(), 0xFFEA4335.toInt(), 0xFFFBBC05.toInt(), 0xFF34A853.toInt())
             setProgressBackgroundColorSchemeColor(0xFF1E2430.toInt())
             setProgressViewOffset(false, statusBarHeight(), statusBarHeight() + dp(64))
-            setOnRefreshListener { while (list!!.childCount > 1) list!!.removeViewAt(1); ensureLoaded(force = true) }
+            setOnRefreshListener { fetch(Mode.REFRESH) }
             addView(scroll)
         }
         refresh = sr
         shell.addView(sr, FrameLayout.LayoutParams(-1, -1, Gravity.TOP))
+        showInitial()
     }
 
     /** Naglowek w stylu Google Discover: kolorowe logo "Pioogle" i szary napis "Discover". */
@@ -283,7 +342,58 @@ class OverlayService : Service() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    /**
+     * Korzen panelu: przechwytuje poziome przeciagniecie w lewo i zamyka panel (launcher nie przekazuje
+     * dotyku do uslugi, wiec zamykanie gestem musi obsluzyc sam panel).
+     */
+    private inner class SwipeCloseLayout(context: Context) : FrameLayout(context) {
+        private val slop = ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var startProgress = 1f
+        private var dragging = false
+
+        init { setBackgroundColor(0xFF0F131A.toInt()) }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y; dragging = false }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
+                    if (!dragging && dx < -slop && -dx > 1.5f * kotlin.math.abs(dy)) {
+                        dragging = true
+                        animator?.cancel()
+                        startProgress = progress
+                        velocity = 0f
+                        lastScrollTime = 0L
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> if (dragging) {
+                    val p = (startProgress + (ev.x - downX) / width).coerceIn(0f, 1f)
+                    trackVelocity(p)
+                    setProgress(p)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
+                    dragging = false
+                    settle()
+                }
+            }
+            return dragging || ev.actionMasked == MotionEvent.ACTION_DOWN
+        }
+    }
+
     private companion object {
+        const val PAGE = 20
+        const val MAX_ITEMS = 100
         const val CACHE_TTL_MS = 5 * 60 * 1000L
         var cache: List<Card>? = null
         var cachedAt = 0L

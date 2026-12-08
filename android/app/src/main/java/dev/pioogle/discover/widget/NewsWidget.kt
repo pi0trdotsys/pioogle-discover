@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -46,14 +47,22 @@ import kotlinx.coroutines.withContext
 private data class Row2(val card: Card, val thumb: Bitmap?)
 
 class NewsWidget : GlanceAppWidget() {
+    private companion object {
+        const val TTL_MS = 10 * 60 * 1000L
+        var cachedRows: List<Row2>? = null
+        var cachedAt = 0L
+    }
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val rows = withContext(Dispatchers.IO) {
+        // Launcher potrafi odpytywac widzet przy kazdym odblokowaniu; swieze dane z pamieci oszczedzaja siec i przeladowania.
+        val cached = cachedRows
+        val rows = if (cached != null && SystemClock.elapsedRealtime() - cachedAt < TTL_MS) cached else withContext(Dispatchers.IO) {
             val cards = runCatching { FeedRepository.load(8) }.getOrDefault(emptyList())
             // Miniatury pobieramy rownolegle; male (192 px), bo RemoteViews ma limit pamieci.
             coroutineScope {
                 cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 192) }) } }.awaitAll()
             }
-        }
+        }.also { if (it.isNotEmpty()) { cachedRows = it; cachedAt = SystemClock.elapsedRealtime() } }
         provideContent { Content(rows) }
     }
 
