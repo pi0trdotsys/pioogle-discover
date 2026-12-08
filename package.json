@@ -1,9 +1,13 @@
 {
   "name": "pioogle-discover",
   "private": true,
-  "workspaces": ["packages/*", "workers/*"],
+  "workspaces": [
+    "packages/*",
+    "workers/*"
+  ],
   "scripts": {
-    "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "test": "npm test --workspaces --if-present && npm --prefix apps/web test",
+    "typecheck": "npm run typecheck --workspaces --if-present && npm --prefix apps/web exec tsc -- --noEmit",
+    "install:web": "npm --prefix apps/web install --legacy-peer-deps"
   }
 }
