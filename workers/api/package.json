@@ -1,0 +1,23 @@
+{
+  "name": "@pioogle/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Edge API Pioogle Discover: cron pobiera RSS/Atom przez @pioogle/core, D1 trzyma artykuły, ranking robi klient.",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply pioogle --local",
+    "db:migrate:remote": "wrangler d1 migrations apply pioogle --remote",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pioogle/core": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.0.0"
+  }
+}

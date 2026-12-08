@@ -1,0 +1,19 @@
+name = "pioogle-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Pobieranie feedów co 15 minut (to też minimum dla widżetu Androida).
+[triggers]
+crons = ["*/15 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pioogle"
+# Lokalnie (wrangler dev --local) wartość jest dowolna. Przed wdrożeniem: `wrangler d1 create pioogle`
+# i wklej tu zwrócone database_id.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+# Źródło żądań CORS. Zmień na domenę PWA po wdrożeniu.
+ALLOWED_ORIGIN = "*"

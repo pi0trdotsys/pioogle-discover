@@ -38,7 +38,7 @@ More: [all English screenshots](docs/screenshots/en) · [wszystkie zrzuty po pol
 ```
 apps/web/          Web mockup (TanStack Start + React + Tailwind), PL/EN, mock data
 packages/core/     @pioogle/core – RSS/Atom parsing, dedupe, profile, ranking (TypeScript, no deps)
-workers/api/       Edge API (Cloudflare Workers + cron)               [in progress]
+workers/api/       Edge API (Cloudflare Workers + cron + D1)
 android/           Glance widget + Lawnchair overlay service          [in progress]
 docs/              Architecture, deployment, screenshots
 ```
@@ -67,7 +67,7 @@ Details and caveats: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md) (Polish).
 |---|---|---|
 | 0 | `@pioogle/core` + tests | done |
 | 1 | Web mockup, PL/EN, screenshots | done |
-| 2 | Edge API (Workers + cron) | in progress |
+| 2 | Edge API (Workers + cron + D1) | done, verified locally, not deployed |
 | 3 | Mockup uses the real `@pioogle/core` | in progress |
 | 4 | Android widget (Glance) + overlay service | in progress, needs a device with Lawnchair to verify |
 

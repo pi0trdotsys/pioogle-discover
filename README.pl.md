@@ -38,7 +38,7 @@ Więcej: [wszystkie zrzuty po polsku](docs/screenshots/pl) · [all English scree
 ```
 apps/web/          Makieta webowa (TanStack Start + React + Tailwind), PL/EN, dane przykładowe
 packages/core/     @pioogle/core – parsowanie RSS/Atom, deduplikacja, profil, ranking (TypeScript, bez zależności)
-workers/api/       Edge API (Cloudflare Workers + cron)                 [w trakcie]
+workers/api/       Edge API (Cloudflare Workers + cron + D1)
 android/           Widżet Glance + usługa overlay dla Lawnchair         [w trakcie]
 docs/              Architektura, wdrożenie, zrzuty ekranu
 ```
@@ -67,7 +67,7 @@ Szczegóły i zastrzeżenia: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
 |---|---|---|
 | 0 | `@pioogle/core` + testy | gotowe |
 | 1 | Makieta webowa, PL/EN, zrzuty ekranu | gotowe |
-| 2 | Edge API (Workers + cron) | w trakcie |
+| 2 | Edge API (Workers + cron + D1) | gotowe, sprawdzone lokalnie, niewdrożone |
 | 3 | Makieta na prawdziwym `@pioogle/core` | w trakcie |
 | 4 | Widżet Android (Glance) + usługa overlay | w trakcie, do weryfikacji na telefonie z Lawnchair |
 
