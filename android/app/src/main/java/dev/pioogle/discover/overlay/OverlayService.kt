@@ -73,6 +73,10 @@ class OverlayService : Service() {
     private var exhausted = false
     private var shownRevision = -1
     private var anchor: View? = null
+    private var prefetched: List<Card>? = null
+    private var prefetchedWanted = 0
+    private var prefetchedRev = -1
+    private var prefetching = false
     private val pal by lazy { Palette(this) }
 
     override fun onCreate() {
@@ -200,6 +204,7 @@ class OverlayService : Service() {
         if (cached != null && cacheRevision == Prefs.revision && SystemClock.elapsedRealtime() - cachedAt < CACHE_TTL_MS) {
             items = cached
             render()
+            prefetchNext()
         } else {
             fetch(Mode.INITIAL)
         }
@@ -218,39 +223,75 @@ class OverlayService : Service() {
             Mode.REFRESH -> maxOf(limit, PAGE)
             Mode.INITIAL -> PAGE
         }.coerceAtMost(MAX_ITEMS)
+        // Kolejna porcja czesto jest juz pobrana w tle - wtedy doladowanie jest natychmiastowe.
+        val ready = prefetched
+        if (mode == Mode.MORE && ready != null && prefetchedWanted == wanted && prefetchedRev == Prefs.revision) {
+            prefetched = null
+            loading = false
+            applyFresh(mode, wanted, ready)
+            return
+        }
         thread {
             val result = runCatching { FeedRepository.load(wanted) }
             main.post {
                 loading = false
                 refresh?.isRefreshing = false
                 result.onSuccess { fresh ->
-                    val known = items.map { it.id }.toSet()
-                    val newOnes = fresh.filter { it.id !in known }
-                    limit = wanted
-                    when (mode) {
-                        Mode.INITIAL -> items = fresh
-                        // Odswiezenie: nowe na gore, reszta jak byla.
-                        Mode.REFRESH -> {
-                            items = newOnes + items.filter { old -> fresh.any { it.id == old.id } }.ifEmpty { fresh }
-                            if (newOnes.isEmpty()) toast(getString(R.string.toast_no_new))
-                        }
-                        Mode.MORE -> {
-                            items = items + newOnes
-                            exhausted = newOnes.isEmpty() || wanted >= MAX_ITEMS
-                        }
-                    }
-                    if (mode != Mode.MORE) {
-                        cache = items
-                        cacheRevision = Prefs.revision
-                        cachedAt = SystemClock.elapsedRealtime()
-                    }
-                    render()
+                    applyFresh(mode, wanted, fresh)
                 }.onFailure {
                     if (items.isEmpty()) {
                         list?.addView(label(getString(R.string.toast_load_failed), 14f, pal.muted))
                     } else {
                         toast(getString(R.string.toast_offline))
                     }
+                }
+            }
+        }
+    }
+
+    private fun applyFresh(mode: Mode, wanted: Int, fresh: List<Card>) {
+        val known = items.map { it.id }.toSet()
+        val newOnes = fresh.filter { it.id !in known }
+        limit = wanted
+        when (mode) {
+            Mode.INITIAL -> items = fresh
+            // Odswiezenie: nowe na gore, reszta jak byla.
+            Mode.REFRESH -> {
+                items = newOnes + items.filter { old -> fresh.any { it.id == old.id } }.ifEmpty { fresh }
+                if (newOnes.isEmpty()) toast(getString(R.string.toast_no_new))
+            }
+            Mode.MORE -> {
+                items = items + newOnes
+                exhausted = newOnes.isEmpty() || wanted >= MAX_ITEMS
+            }
+        }
+        if (mode != Mode.MORE) {
+            cache = items
+            cacheRevision = Prefs.revision
+            cachedAt = SystemClock.elapsedRealtime()
+        }
+        render()
+        prefetchNext()
+    }
+
+    /** Pobiera w tle nastepna porcje (razem z obrazkami), zeby przewiniecie na dol nie czekalo na siec. */
+    private fun prefetchNext() {
+        if (prefetching || exhausted || limit >= MAX_ITEMS) return
+        val wanted = (limit + PAGE).coerceAtMost(MAX_ITEMS)
+        val rev = Prefs.revision
+        if (prefetched != null && prefetchedWanted == wanted && prefetchedRev == rev) return
+        prefetching = true
+        val imageWidth = width - dp(24)
+        val known = items.map { it.id }.toSet()
+        thread {
+            val result = runCatching { FeedRepository.load(wanted) }.getOrNull()
+            result?.filter { it.id !in known }?.mapNotNull { it.imageUrl }?.take(8)?.forEach { ImageLoader.load(it, imageWidth) }
+            main.post {
+                prefetching = false
+                if (result != null && rev == Prefs.revision) {
+                    prefetched = result
+                    prefetchedWanted = wanted
+                    prefetchedRev = rev
                 }
             }
         }
