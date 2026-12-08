@@ -1,0 +1,1 @@
+{ "name": "Pioogle Discover", "short_name": "Pioogle", "start_url": "/", "display": "standalone", "background_color": "#17152b", "theme_color": "#17152b", "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }] }

@@ -1,0 +1,51 @@
+import type { Article } from "./types.ts";
+import { titleTokens } from "./normalize.ts";
+
+export interface Cluster {
+  /** Reprezentant klastra (najnowszy wpis). */
+  lead: Article;
+  others: Article[];
+}
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let inter = 0;
+  for (const t of a) if (b.has(t)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+/**
+ * Grupuje artykuły o tym samym wydarzeniu (ten sam URL lub bardzo podobny tytuł).
+ * Złożoność O(n·k) względem liczby klastrów – wystarcza dla kilkuset wpisów na odświeżenie.
+ */
+export function clusterArticles(articles: Article[], threshold = 0.6): Cluster[] {
+  const sorted = [...articles].sort((a, b) => b.publishedAt - a.publishedAt);
+  const clusters: { cluster: Cluster; tokens: Set<string> }[] = [];
+  const byUrl = new Map<string, Cluster>();
+
+  for (const art of sorted) {
+    const dup = byUrl.get(art.url);
+    if (dup) continue; // identyczny URL z innego feedu – pomijamy
+
+    const tokens = titleTokens(art.title);
+    let target: Cluster | undefined;
+    let best = 0;
+    for (const c of clusters) {
+      const sim = jaccard(tokens, c.tokens);
+      if (sim >= threshold && sim > best) {
+        best = sim;
+        target = c.cluster;
+      }
+    }
+    if (target) {
+      target.others.push(art);
+    } else {
+      const cluster: Cluster = { lead: art, others: [] };
+      clusters.push({ cluster, tokens });
+      byUrl.set(art.url, cluster);
+      continue;
+    }
+    byUrl.set(art.url, target);
+  }
+  return clusters.map((c) => c.cluster);
+}
