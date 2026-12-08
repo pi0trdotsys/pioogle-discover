@@ -8,3 +8,7 @@ dist/
 /android/**/build/
 /android/.gradle/
 /android/local.properties
+
+android/local.properties
+android/.gradle/
+android/**/build/

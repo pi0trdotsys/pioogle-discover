@@ -1,0 +1,44 @@
+# Android: widżet i feed pod Lawnchair
+
+Kod: [`android/`](../android). Pakiet `dev.pioogle.discover`, minSdk 26, AGP 9.2 + Kotlin (Compose compiler plugin 2.2.20), Glance 1.1.1.
+
+## Co jest
+
+| Element | Plik | Status |
+|---|---|---|
+| Widżet 4×2 (Glance), lista 8 wiadomości z `/v1/feed` | `widget/NewsWidget.kt` | kompiluje się, **niesprawdzony na urządzeniu** |
+| Usługa feedu (`ILauncherOverlay`) | `overlay/OverlayService.kt` | kompiluje się, **niesprawdzona na urządzeniu** |
+| Kontrakt AIDL | `aidl/com/google/android/libraries/launcherclient/` | zweryfikowany z kodem Lawnchair (`16-dev`) |
+| Klient HTTP | `data/FeedRepository.kt` | prosty `HttpURLConnection` |
+
+`./gradlew :app:assembleDebug` daje działający plik APK (zbudowany lokalnie, 7,9 MB). Nic nie było uruchamiane na telefonie ani emulatorze.
+
+## Kontrakt Lawnchair (sprawdzony w źródłach)
+
+- Launcher binduje usługę z akcją `com.android.launcher3.WINDOW_OVERLAY` i danymi `app://<pakiet launchera>:<uid>?v=7&cv=9`.
+- Metadane `service.api.version` w manifeście usługi.
+- Kolejność metod w AIDL = numery transakcji Binder, więc **nie wolno jej zmieniać**.
+- Po `windowAttached` usługa dodaje własne okno (`WindowManager.addView`) z przekazanymi `LayoutParams` (token launchera), a `onScroll(progress)` przesuwa je. To jest część, której nie dało się sprawdzić bez telefonu.
+
+## Pułapka: biała lista dostawców feedu
+
+Lawnchair (`FeedBridge`) akceptuje jako feed tylko aplikacje z listy podpisów (Google, neofeed, homefeeder, itd.) **albo** gdy włączona jest opcja `pref_ignoreFeedWhitelist` z menu Debug (w buildach debug Lawnchaira ograniczenie nie działa). Pioogle nie jest na liście, więc:
+
+1. Zainstaluj APK Pioogle.
+2. W Lawnchair włącz opcję ignorowania białej listy feedu (menu Debug; sposób jego odblokowania w tej wersji Lawnchaira trzeba sprawdzić na telefonie, w kodzie jest preferencja `enableDebugMenu`).
+3. W ustawieniach Lawnchair wybierz dostawcę feedu: Pioogle Discover.
+4. Przesuń palcem w prawo od lewej krawędzi ekranu głównego.
+
+Docelowo: wysłać do Lawnchair PR dodający podpis Pioogle do białej listy.
+
+## Budowanie
+
+Wymaga JDK 17 i Android SDK 34 (`local.properties` z `sdk.dir`). Adres API: `-PpioogleApi=https://twoj-worker.workers.dev` (domyślnie `http://10.0.2.2:8787`, czyli `wrangler dev` widziany z emulatora).
+
+Uwaga dla Windows: `aidl.exe` zawodzi przy bardzo długich ścieżkach (limit MAX_PATH), więc buduj z krótkiej ścieżki (np. `C:\src\pioogle`).
+
+## Do zrobienia (wymaga telefonu z Lawnchair)
+
+- Sprawdzić `windowAttached`/`windowAttached2` i animację przesuwu na prawdziwym launcherze.
+- Wartości `overlayStatusChanged` (użyto 1) potwierdzić w `LauncherClient`.
+- Profil użytkownika i ranking na urządzeniu (dziś usługa pokazuje feed z neutralnym profilem z API).

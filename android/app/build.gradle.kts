@@ -1,0 +1,36 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "dev.pioogle.discover"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "dev.pioogle.discover"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.1.0"
+        // Adres Edge API (workers/api). Nadpisz: -PpioogleApi=https://...
+        val api = (project.findProperty("pioogleApi") as String?) ?: "http://10.0.2.2:8787"
+        buildConfigField("String", "API_BASE", "\"$api\"")
+    }
+    buildFeatures {
+        aidl = true
+        buildConfig = true
+        compose = true
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.glance:glance-material3:1.1.1")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+}
