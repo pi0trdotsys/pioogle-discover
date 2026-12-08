@@ -73,6 +73,7 @@ class NewsWidget : GlanceAppWidget() {
     companion object {
         private const val TTL_MS = 10 * 60 * 1000L
         private const val DISK_TTL_MS = 30 * 60 * 1000L
+        private const val FEED_CACHE_FILE = "pioogle_feed_cache.json"
         private const val ITEMS = 30
         const val REFRESH_WORK_NAME = "pioogle_widget_refresh"
 
@@ -88,14 +89,45 @@ class NewsWidget : GlanceAppWidget() {
         private var diskRev = -1
 
         private fun loadDisk(context: Context, rev: Int, ttlMs: Long): List<Card>? {
-            val cached = diskCache ?: return null
+            val cached = diskCache ?: readFromDisk(context, rev) ?: return null
             if (diskRev != rev) return null
             if (SystemClock.elapsedRealtime() - diskFetchedAt >= ttlMs) return null
             return cached
         }
 
+        private fun readFromDisk(context: Context, rev: Int): List<Card>? {
+            return try {
+                val text = context.applicationContext.openFileInput(FEED_CACHE_FILE).bufferedReader().use { it.readText() }
+                val root = JSONObject(text)
+                if (root.optInt("rev", -1) != rev) return null
+                val arr = root.getJSONArray("items")
+                val out = mutableListOf<Card>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    out.add(
+                        Card(
+                            id = o.getString("id"),
+                            title = o.getString("title"),
+                            url = o.getString("url"),
+                            source = o.getString("source"),
+                            publishedAt = o.getLong("publishedAt"),
+                            reason = if (o.isNull("reason")) null else o.getString("reason"),
+                            imageUrl = if (o.isNull("imageUrl")) null else o.getString("imageUrl"),
+                            topic = o.getString("topic"),
+                            score = o.getDouble("score"),
+                        ),
+                    )
+                }
+                out
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         private fun saveDisk(context: Context, rev: Int, cards: List<Card>) {
             try {
+                val root = JSONObject()
+                root.put("rev", rev)
                 val arr = JSONArray()
                 cards.forEach { c ->
                     val o = JSONObject()
@@ -104,7 +136,8 @@ class NewsWidget : GlanceAppWidget() {
                     o.put("topic", c.topic).put("score", c.score)
                     arr.put(o)
                 }
-                context.applicationContext.openFileOutput("pioogle_feed_cache.json", Context.MODE_PRIVATE).use { it.write(arr.toString().toByteArray(Charsets.UTF_8)) }
+                root.put("items", arr)
+                context.applicationContext.openFileOutput(FEED_CACHE_FILE, Context.MODE_PRIVATE).use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
                 diskCache = cards
                 diskFetchedAt = SystemClock.elapsedRealtime()
                 diskRev = rev
@@ -189,31 +222,36 @@ class NewsWidget : GlanceAppWidget() {
             } else {
                 LazyColumn {
                     items(rows) { r ->
-                        Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                            Row(
-                                GlanceModifier.fillMaxWidth().background(ImageProvider(R.drawable.widget_card)).padding(10.dp).clickable(
-                                    actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.card.url))),
-                                ),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (r.thumb != null) {
-                                    Image(
-                                        provider = ImageProvider(r.thumb),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = GlanceModifier.size(64.dp).cornerRadius(12.dp),
-                                    )
-                                    Spacer(GlanceModifier.width(10.dp))
-                                }
-                                Column {
-                                    Text(r.card.source.uppercase(), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 10.sp, fontWeight = FontWeight.Medium))
-                                    Text(r.card.title, maxLines = 3, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp))
-                                }
-                            }
-                        }
+                        CarouselPage(r)
                     }
                 }
             }
+        }
+    }
+}
+
+/** Strona "karuzeli": pełnoekranowa karta artykułu (obraz + tekst), gestem scroll (fling) przechodzimy do następnej. */
+@Composable
+private fun CarouselPage(r: Row2) {
+    Column(
+        GlanceModifier.fillMaxWidth().background(
+            r.thumb?.let { BitmapImageProvider(it) } ?: ImageProvider(R.drawable.widget_bg),
+        ).clickable(actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.card.url)))).padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        r.thumb?.let { thumb ->
+            Image(
+                provider = ImageProvider(thumb),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = GlanceModifier.fillMaxWidth().height(140.dp).cornerRadius(12.dp),
+            )
+            Spacer(GlanceModifier.height(8.dp))
+        }
+        Text(r.card.source.uppercase(), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 10.sp, fontWeight = FontWeight.Medium))
+        Text(r.card.title, maxLines = 3, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp))
+        if (r.card.reason != null) {
+            Spacer(GlanceModifier.height(4.dp))
+            Text(r.card.reason!!, maxLines = 2, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
         }
     }
 }
