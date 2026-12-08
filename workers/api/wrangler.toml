@@ -11,9 +11,13 @@ binding = "DB"
 database_name = "pioogle"
 # Lokalnie (wrangler dev --local) wartość jest dowolna. Przed wdrożeniem: `wrangler d1 create pioogle`
 # i wklej tu zwrócone database_id.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "75bbe6f2-74aa-4843-b344-af3b92e279f4"
 migrations_dir = "migrations"
 
 [vars]
 # Źródło żądań CORS. Zmień na domenę PWA po wdrożeniu.
 ALLOWED_ORIGIN = "*"
+
+# Bez instalacji workspaces (npm install w katalogu glownym) pakiet nie jest linkowany.
+[alias]
+"@pioogle/core" = "../../packages/core/src/index.ts"
