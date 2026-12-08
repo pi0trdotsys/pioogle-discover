@@ -127,14 +127,12 @@ class OverlayService : Service() {
         view.visibility = View.INVISIBLE
         // Okno dziedziczy token launchera z lp (typ aplikacyjny).
         wm?.addView(view, lp)
-        addAnchorWindow()
         runCatching { cb.overlayStatusChanged(1) } // 1 = nakladka podpieta (klient uwzglednia scroll tylko z ta flaga)
     }
 
     private fun detach() {
         animator?.cancel()
-        anchor?.let { runCatching { wm?.removeView(it) } }
-        anchor = null
+        removeAnchor()
         root?.let { runCatching { wm?.removeView(it) } }
         root = null
         callback = null
@@ -322,12 +320,22 @@ class OverlayService : Service() {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addCategory(Intent.CATEGORY_BROWSABLE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { startActivity(intent) }.onFailure { toast(getString(R.string.toast_cant_open)) }
+        // Okno-kotwica istnieje tylko chwile wokol startu przegladarki; trwale okno nakladki psulo odblokowywanie i przelaczanie aplikacji.
+        addAnchorWindow()
+        main.postDelayed({
+            runCatching { startActivity(intent) }.onFailure { toast(getString(R.string.toast_cant_open)) }
+        }, 80)
+        main.postDelayed({ removeAnchor() }, 4000)
+    }
+
+    private fun removeAnchor() {
+        anchor?.let { runCatching { wm?.removeView(it) } }
+        anchor = null
     }
 
     /**
      * Android 10+ blokuje start aktywnosci z uslugi w tle. Aplikacja z zezwoleniem SYSTEM_ALERT_WINDOW
-     * moze to robic, a od Androida 15 tylko gdy ma widoczne okno nakladki, wiec trzymamy male, niewidoczne okno.
+     * moze to robic, a od Androida 15 tylko gdy ma widoczne okno nakladki, wiec na chwile dodajemy male, niewidoczne okno.
      */
     private fun addAnchorWindow() {
         if (anchor != null || !Settings.canDrawOverlays(this)) return
