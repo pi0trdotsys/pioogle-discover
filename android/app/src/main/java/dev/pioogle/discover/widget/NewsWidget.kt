@@ -6,10 +6,10 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
+import androidx.glance.GlanceTheme
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -22,7 +22,6 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
@@ -66,20 +65,20 @@ class NewsWidget : GlanceAppWidget() {
                 cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 192) }) } }.awaitAll()
             }
         }.also { if (it.isNotEmpty()) { cachedRows = it; cachedRev = Prefs.revision; cachedAt = SystemClock.elapsedRealtime() } }
-        provideContent { Content(rows) }
+        provideContent { GlanceTheme { Content(rows) } }
     }
 
     @Composable
     private fun Content(rows: List<Row2>) {
         Column(
-            GlanceModifier.fillMaxSize().background(Color(0xFF0F131A)).cornerRadius(24.dp).padding(12.dp),
+            GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(24.dp).padding(12.dp),
         ) {
             Text(
                 "Pioogle Discover",
-                style = TextStyle(color = ColorProvider(Color(0xFF7FB2FF), Color(0xFF7FB2FF)), fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold),
             )
             if (rows.isEmpty()) {
-                Text("Brak wiadomosci", style = TextStyle(color = ColorProvider(Color.LightGray, Color.LightGray), fontSize = 14.sp))
+                Text("Brak wiadomosci", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp))
             } else {
                 LazyColumn {
                     items(rows) { r ->
@@ -98,8 +97,8 @@ class NewsWidget : GlanceAppWidget() {
                                 Spacer(GlanceModifier.width(10.dp))
                             }
                             Column {
-                                Text(r.card.source.uppercase(), style = TextStyle(color = ColorProvider(Color.Gray, Color.Gray), fontSize = 10.sp))
-                                Text(r.card.title, maxLines = 3, style = TextStyle(color = ColorProvider(Color.White, Color.White), fontSize = 14.sp))
+                                Text(r.card.source.uppercase(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp))
+                                Text(r.card.title, maxLines = 3, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp))
                             }
                         }
                     }

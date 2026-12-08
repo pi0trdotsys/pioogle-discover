@@ -4,6 +4,11 @@ import android.animation.ValueAnimator
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.PixelFormat
+import android.os.Build
+import android.provider.Settings
+import androidx.core.graphics.ColorUtils
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Outline
@@ -66,6 +71,8 @@ class OverlayService : Service() {
     private var loading = false
     private var exhausted = false
     private var shownRevision = -1
+    private var anchor: View? = null
+    private val pal by lazy { Palette(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -119,11 +126,14 @@ class OverlayService : Service() {
         view.visibility = View.INVISIBLE
         // Okno dziedziczy token launchera z lp (typ aplikacyjny).
         wm?.addView(view, lp)
+        addAnchorWindow()
         runCatching { cb.overlayStatusChanged(1) } // 1 = nakladka podpieta (klient uwzglednia scroll tylko z ta flaga)
     }
 
     private fun detach() {
         animator?.cancel()
+        anchor?.let { runCatching { wm?.removeView(it) } }
+        anchor = null
         root?.let { runCatching { wm?.removeView(it) } }
         root = null
         callback = null
@@ -238,7 +248,7 @@ class OverlayService : Service() {
                     render()
                 }.onFailure {
                     if (items.isEmpty()) {
-                        list?.addView(label("Nie udalo sie pobrac wiadomosci. Pociagnij w dol, aby odswiezyc.", 14f, Color.LTGRAY))
+                        list?.addView(label("Nie udalo sie pobrac wiadomosci. Pociagnij w dol, aby odswiezyc.", 14f, pal.muted))
                     } else {
                         toast("Brak polaczenia")
                     }
@@ -259,9 +269,9 @@ class OverlayService : Service() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = GradientDrawable().apply {
-                    setColor(0xCC1A2140.toInt())
+                    setColor(pal.card)
                     cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), 0x26FFFFFF)
+                    setStroke(dp(1), pal.stroke)
                 }
                 clipToOutline = true
                 outlineProvider = roundedOutline(dp(16))
@@ -270,7 +280,7 @@ class OverlayService : Service() {
             if (c.imageUrl != null) {
                 val image = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
-                    setBackgroundColor(0xFF2A3140.toInt())
+                    setBackgroundColor(pal.stroke)
                     visibility = View.GONE
                 }
                 card.addView(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, imageWidth * 9 / 16))
@@ -280,9 +290,9 @@ class OverlayService : Service() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(12), dp(16), dp(14))
             }
-            text.addView(label(c.source.uppercase(), 11f, 0xFF7FB2FF.toInt()))
-            text.addView(label(c.title, 17f, Color.WHITE))
-            c.reason?.let { text.addView(label(it, 12f, Color.GRAY)) }
+            text.addView(label(c.source.uppercase(), 11f, pal.accent))
+            text.addView(label(c.title, 17f, pal.text))
+            c.reason?.let { text.addView(label(it, 12f, pal.muted)) }
             card.addView(text)
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.setMargins(dp(12), dp(6), dp(12), dp(6))
@@ -291,8 +301,30 @@ class OverlayService : Service() {
     }
 
     private fun open(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!Settings.canDrawOverlays(this)) {
+            toast("Zezwol na wyswietlanie nad innymi aplikacjami w ustawieniach Pioogle, aby otwierac artykuly")
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { startActivity(intent) }.onFailure { toast("Nie mozna otworzyc artykulu") }
+    }
+
+    /**
+     * Android 10+ blokuje start aktywnosci z uslugi w tle. Aplikacja z zezwoleniem SYSTEM_ALERT_WINDOW
+     * moze to robic, a od Androida 15 tylko gdy ma widoczne okno nakladki, wiec trzymamy male, niewidoczne okno.
+     */
+    private fun addAnchorWindow() {
+        if (anchor != null || !Settings.canDrawOverlays(this)) return
+        val v = View(this).apply { setBackgroundColor(0x01000000) }
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+        val lp = WindowManager.LayoutParams(
+            1, 1, type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        runCatching { wm?.addView(v, lp); anchor = v }
     }
 
     private fun loadImage(view: ImageView, url: String, targetWidth: Int) {
@@ -324,8 +356,8 @@ class OverlayService : Service() {
             }
         }
         val sr = SwipeRefreshLayout(this).apply {
-            setColorSchemeColors(0xFF4285F4.toInt(), 0xFFEA4335.toInt(), 0xFFFBBC05.toInt(), 0xFF34A853.toInt())
-            setProgressBackgroundColorSchemeColor(0xFF1A2140.toInt())
+            setColorSchemeColors(pal.accent)
+            setProgressBackgroundColorSchemeColor(pal.cardSolid)
             setProgressViewOffset(false, statusBarHeight(), statusBarHeight() + dp(64))
             setOnRefreshListener { fetch(Mode.REFRESH) }
             addView(scroll)
@@ -343,7 +375,7 @@ class OverlayService : Service() {
         name.indices.forEach { i ->
             sb.setSpan(ForegroundColorSpan(colors[i]), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        sb.setSpan(ForegroundColorSpan(0xFFB0B7C3.toInt()), name.length, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(ForegroundColorSpan(pal.muted), name.length, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return TextView(this).apply {
             text = sb
             textSize = 26f
@@ -379,7 +411,7 @@ class OverlayService : Service() {
         init {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF070B18.toInt(), 0xFF0E1330.toInt(), 0xFF1A1240.toInt()),
+                intArrayOf(pal.bg0, pal.bg1, pal.bg2),
             )
         }
 
@@ -416,6 +448,56 @@ class OverlayService : Service() {
                 }
             }
             return dragging || ev.actionMasked == MotionEvent.ACTION_DOWN
+        }
+    }
+
+    /** Material You: kolory systemowe (Android 12+), jasny i ciemny wariant; starsze wersje dostaja staly ciemny zestaw. */
+    private class Palette(ctx: Context) {
+        val bg0: Int
+        val bg1: Int
+        val bg2: Int
+        val card: Int
+        val cardSolid: Int
+        val stroke: Int
+        val text: Int
+        val muted: Int
+        val accent: Int
+
+        init {
+            val dark = ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            if (Build.VERSION.SDK_INT >= 31) {
+                fun c(id: Int) = ctx.getColor(id)
+                if (dark) {
+                    bg0 = c(android.R.color.system_neutral1_900)
+                    bg1 = c(android.R.color.system_accent1_900)
+                    bg2 = c(android.R.color.system_accent3_900)
+                    cardSolid = c(android.R.color.system_neutral2_800)
+                    stroke = ColorUtils.setAlphaComponent(c(android.R.color.system_neutral2_600), 0x66)
+                    text = c(android.R.color.system_neutral1_50)
+                    muted = c(android.R.color.system_neutral2_300)
+                    accent = c(android.R.color.system_accent1_200)
+                } else {
+                    bg0 = c(android.R.color.system_neutral1_10)
+                    bg1 = c(android.R.color.system_accent1_100)
+                    bg2 = c(android.R.color.system_accent3_100)
+                    cardSolid = c(android.R.color.system_neutral1_0)
+                    stroke = ColorUtils.setAlphaComponent(c(android.R.color.system_neutral2_300), 0x99)
+                    text = c(android.R.color.system_neutral1_900)
+                    muted = c(android.R.color.system_neutral2_700)
+                    accent = c(android.R.color.system_accent1_600)
+                }
+                card = ColorUtils.setAlphaComponent(cardSolid, if (dark) 0xCC else 0xE6)
+            } else {
+                bg0 = 0xFF070B18.toInt()
+                bg1 = 0xFF0E1330.toInt()
+                bg2 = 0xFF1A1240.toInt()
+                cardSolid = 0xFF1A2140.toInt()
+                card = 0xCC1A2140.toInt()
+                stroke = 0x26FFFFFF
+                text = Color.WHITE
+                muted = 0xFFB0B7C3.toInt()
+                accent = 0xFF7FB2FF.toInt()
+            }
         }
     }
 
