@@ -13,8 +13,8 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
-        // Adres Edge API (workers/api). Nadpisz: -PpioogleApi=https://...
-        val api = (project.findProperty("pioogleApi") as String?) ?: "http://10.0.2.2:8787"
+        // Adres Edge API (workers/api). Lokalnie: -PpioogleApi=http://10.0.2.2:8787
+        val api = (project.findProperty("pioogleApi") as String?) ?: "https://pioogle-api.pioogle.workers.dev"
         buildConfigField("String", "API_BASE", "\"$api\"")
     }
     buildFeatures {

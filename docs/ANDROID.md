@@ -33,7 +33,7 @@ Docelowo: wysłać do Lawnchair PR dodający podpis Pioogle do białej listy.
 
 ## Budowanie
 
-Wymaga JDK 17 i Android SDK 34 (`local.properties` z `sdk.dir`). Adres API: `-PpioogleApi=https://twoj-worker.workers.dev` (domyślnie `http://10.0.2.2:8787`, czyli `wrangler dev` widziany z emulatora).
+Wymaga JDK 17 i Android SDK 34 (`local.properties` z `sdk.dir`). Adres API: `-PpioogleApi=https://twoj-worker.workers.dev` (domyślnie wdrożony Worker `https://pioogle-api.pioogle.workers.dev`; lokalnie `http://10.0.2.2:8787`, czyli `wrangler dev` widziany z emulatora).
 
 Uwaga dla Windows: `aidl.exe` zawodzi przy bardzo długich ścieżkach (limit MAX_PATH), więc buduj z krótkiej ścieżki (np. `C:\src\pioogle`).
 
