@@ -1,0 +1,30 @@
+-- Kolejna porcja zrodel technologicznych: Linux/sprzet, bezpieczenstwo, web dev, AI.
+-- Sprawdzone 2026-12-09 (HTTP 200, poprawny RSS 2.0 lub Atom, >= 3 wpisy mlodsze niz 14 dni)
+-- zgodnie z parserem @pioogle/core (packages/core/src/rss.ts). Wagi to punkt wyjscia.
+INSERT OR IGNORE INTO sources (id, name, feed_url, default_topic, weight, lang) VALUES
+  ('androiddevblog', 'Android Developers Blog', 'https://android-developers.googleblog.com/feeds/posts/default?alt=rss', 'tech', 1.2, 'en'),
+  ('lwn', 'LWN.net', 'https://lwn.net/headlines/rss', 'tech', 1.1, 'en'),
+  ('infoq', 'InfoQ', 'https://www.infoq.com/feed/', 'tech', 1.1, 'en'),
+  ('schneier', 'Schneier on Security', 'https://www.schneier.com/feed/atom/', 'tech', 1.1, 'en'),
+  ('phoronix', 'Phoronix', 'https://www.phoronix.com/rss.php', 'tech', 1.1, 'en'),
+  ('simonwillison', 'Simon Willison', 'https://simonwillison.net/atom/everything/', 'tech', 1.0, 'en'),
+  ('latentspace', 'Latent Space', 'https://www.latent.space/feed', 'tech', 1.0, 'en'),
+  ('thehackernews', 'The Hacker News', 'https://feeds.feedburner.com/TheHackersNews', 'tech', 1.0, 'en'),
+  ('bytebytego', 'ByteByteGo', 'https://blog.bytebytego.com/feed', 'tech', 1.0, 'en'),
+  ('nvidiablog', 'NVIDIA Blog', 'https://blogs.nvidia.com/feed/', 'tech', 1.0, 'en'),
+  ('zdnet', 'ZDNet', 'https://www.zdnet.com/news/rss.xml', 'tech', 0.9, 'en'),
+  ('thenewstack', 'The New Stack', 'https://thenewstack.io/feed/', 'tech', 0.9, 'en'),
+  ('smashingmag', 'Smashing Magazine', 'https://www.smashingmagazine.com/feed/', 'tech', 0.9, 'en'),
+  ('mozillablog', 'Mozilla Blog', 'https://blog.mozilla.org/feed/', 'tech', 0.9, 'en'),
+  ('bleepingcomputer', 'BleepingComputer', 'https://www.bleepingcomputer.com/feed/', 'tech', 0.9, 'en'),
+  ('stackoverflowblog', 'Stack Overflow Blog', 'https://stackoverflow.blog/feed/', 'tech', 0.9, 'en'),
+  ('slashdot', 'Slashdot', 'https://rss.slashdot.org/Slashdot/slashdotMain', 'tech', 0.9, 'en'),
+  ('omgubuntu', 'OMG! Ubuntu!', 'https://www.omgubuntu.co.uk/feed', 'tech', 0.9, 'en'),
+  ('itsfoss', 'It''s FOSS', 'https://itsfoss.com/rss', 'tech', 0.9, 'en'),
+  ('hackaday', 'Hackaday', 'https://hackaday.com/feed/', 'tech', 0.9, 'en'),
+  ('samsungnewsroom', 'Samsung Newsroom', 'https://news.samsung.com/global/feed', 'tech', 0.8, 'en'),
+  ('sammobile', 'SamMobile', 'https://www.sammobile.com/feed/', 'tech', 0.8, 'en'),
+  ('hackernoon', 'Hacker Noon', 'https://hackernoon.com/feed', 'tech', 0.7, 'en'),
+  ('devto', 'DEV Community', 'https://dev.to/feed', 'tech', 0.7, 'en'),
+  ('lifehacker', 'Lifehacker', 'https://lifehacker.com/feed', 'tech', 0.7, 'en'),
+  ('howtogeek', 'How-To Geek', 'https://www.howtogeek.com/feed/', 'tech', 0.7, 'en');
