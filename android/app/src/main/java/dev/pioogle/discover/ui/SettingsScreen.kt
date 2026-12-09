@@ -1,6 +1,8 @@
 package dev.pioogle.discover.ui
 
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -20,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +61,7 @@ import dev.pioogle.discover.data.CustomSource
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
 import dev.pioogle.discover.data.Prefs
+import dev.pioogle.discover.data.SettingsBackup
 import dev.pioogle.discover.data.SourceInfo
 import dev.pioogle.discover.data.SourcesRepository
 import dev.pioogle.discover.widget.NewsWidget
@@ -188,8 +192,80 @@ fun SettingsScreen(
     var feedLimit by remember { mutableStateOf(Prefs.feedLimit) }
     var cacheBusy by remember { mutableStateOf(false) }
     var cacheMsg by remember { mutableStateOf<String?>(null) }
+    var dataMsg by remember { mutableStateOf<String?>(null) }
+    var busyData by remember { mutableStateOf(false) }
+    var pendingText by remember { mutableStateOf<String?>(null) }
+    var pendingImport by remember { mutableStateOf<String?>(null) }
     var remote by remember { mutableStateOf<List<SourceInfo>?>(null) }
     var remoteError by remember { mutableStateOf(false) }
+
+    val createJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val text = pendingText; pendingText = null
+        if (uri != null && text != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.isSuccess
+                }
+                dataMsg = ctx.getString(if (ok) R.string.data_export_done else R.string.data_error)
+            }
+        }
+    }
+    val createOpml = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/xml")) { uri ->
+        val text = pendingText; pendingText = null
+        if (uri != null && text != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.isSuccess
+                }
+                dataMsg = ctx.getString(if (ok) R.string.data_export_done else R.string.data_error)
+            }
+        }
+    }
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val kind = pendingImport; pendingImport = null
+        if (uri != null && kind != null) {
+            scope.launch {
+                busyData = true
+                val text = withContext(Dispatchers.IO) {
+                    runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } }.getOrNull()
+                }
+                busyData = false
+                if (text == null) { dataMsg = ctx.getString(R.string.data_error); return@launch }
+                try {
+                    if (kind == "json") {
+                        val snap = SettingsBackup.parseJson(text)
+                        Prefs.applySnapshot(snap)
+                        // Odswiezamy lokalny stan Compose, zeby widoczne chipy zmienily sie od razu.
+                        topics = Prefs.topics
+                        language = Prefs.language
+                        disabled = Prefs.disabledSources
+                        custom = Prefs.customSources
+                        widgetItems = Prefs.widgetItems
+                        widgetImages = Prefs.widgetImages
+                        widgetBgMode = Prefs.widgetBgMode
+                        muted = Prefs.mutedWords
+                        feedLimit = Prefs.feedLimit
+                        onThemeMode(Prefs.themeMode)
+                        onDynamicColors(Prefs.dynamicColors)
+                        dataMsg = ctx.getString(R.string.data_import_done)
+                    } else {
+                        val sources = SettingsBackup.parseOpml(text)
+                        val existing = Prefs.customSources.map { it.url }.toSet()
+                        val added = sources.filter { it.url !in existing }
+                        if (added.isEmpty()) {
+                            dataMsg = ctx.getString(R.string.opml_empty)
+                        } else {
+                            Prefs.customSources = Prefs.customSources + added
+                            custom = Prefs.customSources
+                            dataMsg = ctx.getString(R.string.opml_done, added.size)
+                        }
+                    }
+                } catch (e: Exception) {
+                    dataMsg = e.message ?: ctx.getString(R.string.data_error)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         runCatching { withContext(Dispatchers.IO) { SourcesRepository.remote() } }
@@ -364,6 +440,55 @@ fun SettingsScreen(
                     },
                 ) { Text(if (cacheBusy) stringResource(R.string.loading) else stringResource(R.string.cache_btn)) }
                 cacheMsg?.let { Text(it, fontSize = 13.sp, color = cs.tertiary) }
+            }
+
+            Section(stringResource(R.string.data_title), stringResource(R.string.data_sub)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        enabled = !busyData,
+                        onClick = { pendingText = SettingsBackup.toJson(); createJson.launch("pioogle-settings.json") },
+                    ) { Text(stringResource(R.string.export_json), fontSize = 13.sp) }
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        enabled = !busyData,
+                        onClick = { pendingImport = "json"; openFile.launch(arrayOf("*/*")) },
+                    ) { Text(stringResource(R.string.import_json), fontSize = 13.sp) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        enabled = !busyData && Prefs.customSources.isNotEmpty(),
+                        onClick = { pendingText = SettingsBackup.toOpml(Prefs.customSources); createOpml.launch("pioogle-feeds.opml") },
+                    ) { Text(stringResource(R.string.export_opml), fontSize = 13.sp) }
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        enabled = !busyData,
+                        onClick = { pendingImport = "opml"; openFile.launch(arrayOf("*/*")) },
+                    ) { Text(stringResource(R.string.import_opml), fontSize = 13.sp) }
+                }
+                dataMsg?.let { Text(it, fontSize = 13.sp, color = cs.tertiary) }
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.reset_sub), fontSize = 12.sp, color = cs.onSurfaceVariant)
+                Button(
+                    enabled = !busyData,
+                    colors = ButtonDefaults.buttonColors(containerColor = cs.error),
+                    onClick = {
+                        Prefs.reset()
+                        topics = Prefs.ALL_TOPICS.toSet()
+                        language = "pl"
+                        disabled = emptySet()
+                        custom = emptyList()
+                        widgetItems = 8
+                        widgetImages = true
+                        widgetBgMode = "auto"
+                        muted = emptySet()
+                        feedLimit = 100
+                        onThemeMode("system")
+                        onDynamicColors(true)
+                        dataMsg = ctx.getString(R.string.reset_done)
+                    },
+                ) { Text(stringResource(R.string.reset_btn)) }
             }
 
             Section(stringResource(R.string.lawn_title)) {

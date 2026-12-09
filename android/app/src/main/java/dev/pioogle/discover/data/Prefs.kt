@@ -8,7 +8,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Zrodlo dodane przez uzytkownika (RSS pobierany i parsowany na urzadzeniu). */
-data class CustomSource(val id: String, val name: String, val url: String, val topic: String, val lang: String)
+data class CustomSource(val id: String, val name: String, val url: String, val topic: String, val lang: String) {
+    companion object {
+        /** Stabilny identyfikator wlasnego kanalu – ten sam adres zawsze daje ten sam id. */
+        fun idFor(url: String): String = "custom-" + url.hashCode().toUInt().toString(16)
+    }
+}
 
 /** Ustawienia zapisane na urzadzeniu. Kazda zmiana podbija `revision`, wiec panel i widzet wiedza, ze trzeba odswiezyc. */
 object Prefs {
@@ -117,4 +122,53 @@ object Prefs {
     var feedLimit: Int
         get() = prefs().getInt("feedLimit", 100).coerceIn(20, 100)
         set(v) = editQuiet { putInt("feedLimit", v) }
+
+    /** Kompletny zrzut ustawien – podstawa eksportu JSON. */
+    fun snapshot(): SettingsSnapshot = SettingsSnapshot(
+        topics = topics,
+        language = language,
+        disabledSources = disabledSources,
+        mutedWords = mutedWords,
+        feedLimit = feedLimit,
+        refreshIntervalMin = refreshIntervalMin,
+        widgetItems = widgetItems,
+        widgetImages = widgetImages,
+        widgetBgMode = widgetBgMode,
+        themeMode = themeMode,
+        dynamicColors = dynamicColors,
+        customSources = customSources,
+    )
+
+    /**
+     * Wszystkie ustawienia naraz (jedna transakcja, jedno podbicie `revision`),
+     * zeby panel i widzet odswiezyly sie dokladnie raz po imporcie.
+     */
+    fun applySnapshot(s: SettingsSnapshot) {
+        val customArr = JSONArray()
+        s.customSources.forEach {
+            customArr.put(
+                JSONObject().put("id", it.id).put("name", it.name).put("url", it.url).put("topic", it.topic).put("lang", it.lang),
+            )
+        }
+        prefs().edit().apply {
+            putStringSet("topics", s.topics.toSet())
+            putString("lang", s.language)
+            putStringSet("disabled", s.disabledSources.toSet())
+            putStringSet("muted", s.mutedWords.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet())
+            putInt("feedLimit", s.feedLimit.coerceIn(20, 100))
+            putInt("refreshIntervalMin", s.refreshIntervalMin.coerceIn(15, 240))
+            putInt("widgetItems", s.widgetItems.coerceIn(4, 12))
+            putBoolean("widgetImages", s.widgetImages)
+            putString("widgetBgMode", s.widgetBgMode)
+            putString("themeMode", s.themeMode)
+            putBoolean("dynamicColors", s.dynamicColors)
+            putString("custom", customArr.toString())
+            putInt("rev", revision + 1)
+        }.apply()
+    }
+
+    /** Czysci profil: wszystkie ustawienia wracaja do domyslnych. */
+    fun reset() {
+        prefs().edit().clear().putInt("rev", revision + 1).apply()
+    }
 }
