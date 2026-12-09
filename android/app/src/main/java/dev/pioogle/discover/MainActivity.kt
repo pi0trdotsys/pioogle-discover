@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             NewsWidget.REFRESH_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
-            NewsWidget.widgetRefreshRequest(),
+            NewsWidget.widgetRefreshRequest(Prefs.refreshIntervalMin),
         )
     }
 

@@ -68,4 +68,8 @@ object Prefs {
             }
             putString("custom", arr.toString())
         }
+
+    var refreshIntervalMin: Int
+        get() = prefs().getInt("refreshIntervalMin", 15)
+        set(v) = edit { putInt("refreshIntervalMin", v) }
 }
