@@ -77,6 +77,13 @@ class MainActivity : ComponentActivity() {
             startRevision = Prefs.revision
             val app = applicationContext
             CoroutineScope(Dispatchers.Default).launch { runCatching { NewsWidget().updateAll(app) } }
+            // REPLACE, bo przy zmianie interwalu odswiezania musi powstac nowy harmonogram
+            // (na starcie uzywamy KEEP, zeby nie zerowac licznika przy kazdym otwarciu aplikacji).
+            WorkManager.getInstance(app).enqueueUniquePeriodicWork(
+                NewsWidget.REFRESH_WORK_NAME,
+                ExistingPeriodicWorkPolicy.REPLACE,
+                NewsWidget.widgetRefreshRequest(Prefs.refreshIntervalMin),
+            )
         }
     }
 }

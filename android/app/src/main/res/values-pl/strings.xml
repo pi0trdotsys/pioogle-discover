@@ -57,9 +57,11 @@
     <string name="reset_btn">Wyzeruj profil</string>
     <string name="reset_sub">Przywraca wszystkie ustawienia domyślne i usuwa Twoje kanały RSS.</string>
     <string name="reset_done">Profil wyzerowany.</string>
+    <string name="interval_title">Interwał odświeżania</string>
+    <string name="interval_min">%1$d min</string>
     <string name="lawn_title">Jak podpiąć feed w Lawnchair</string>
     <string name="lawn_steps">1. W szufladzie aplikacji wpisz w wyszukiwarce /lawnchairdebug.\n2. W ustawieniach Lawnchair (ikona klucza) włącz ignorowanie białej listy feedu.\n3. Ustawienia → Ekran główny → włącz feed i wybierz Pioogle Discover.\n4. Przesuń palcem w prawo od lewej krawędzi ekranu głównego.</string>
-    <string name="version_footer">Pioogle Discover 0.12.0 beta</string>
+    <string name="version_footer">Pioogle Discover 0.13.0 beta</string>
     <string name="remove">Usuń</string>
     <string name="add_title">Dodaj własny kanał RSS</string>
     <string name="add_sub">Adres musi zaczynać się od https://. Artykuły pobiera telefon, bez naszego serwera.</string>

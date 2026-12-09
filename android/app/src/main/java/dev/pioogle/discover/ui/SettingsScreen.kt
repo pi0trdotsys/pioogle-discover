@@ -187,6 +187,7 @@ fun SettingsScreen(
     var widgetItems by remember { mutableStateOf(Prefs.widgetItems) }
     var widgetImages by remember { mutableStateOf(Prefs.widgetImages) }
     var widgetBgMode by remember { mutableStateOf(Prefs.widgetBgMode) }
+    var refreshInterval by remember { mutableStateOf(Prefs.refreshIntervalMin) }
     var muted by remember { mutableStateOf(Prefs.mutedWords) }
     var mutedInput by remember { mutableStateOf("") }
     var feedLimit by remember { mutableStateOf(Prefs.feedLimit) }
@@ -381,6 +382,15 @@ fun SettingsScreen(
                     ).forEach { (mode, label) -> Chip(label, widgetBgMode == mode) { widgetBgMode = mode; Prefs.widgetBgMode = mode } }
                 }
                 Text(stringResource(R.string.widget_restart_hint), fontSize = 12.sp, color = cs.onSurfaceVariant)
+                Text(stringResource(R.string.interval_title), fontSize = 13.sp, color = cs.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 30, 60).forEach { m ->
+                        Chip(stringResource(R.string.interval_min, m), refreshInterval == m) {
+                            refreshInterval = m
+                            Prefs.refreshIntervalMin = m
+                        }
+                    }
+                }
             }
 
             Section(stringResource(R.string.muted_title), stringResource(R.string.muted_sub)) {
