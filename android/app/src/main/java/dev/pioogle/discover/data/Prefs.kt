@@ -123,6 +123,72 @@ object Prefs {
         get() = prefs().getInt("feedLimit", 100).coerceIn(20, 100)
         set(v) = editQuiet { putInt("feedLimit", v) }
 
+    /** Ile adresow trzymamy w historii przeczytanych – po tyle najnowszych zostaje. */
+    private const val MAX_READ = 500
+
+    /** Ukrywac juz przeczytane artykuly w panelu i widzecie. */
+    var hideRead: Boolean
+        get() = prefs().getBoolean("hideRead", false)
+        set(v) = edit { putBoolean("hideRead", v) }
+
+    /** Zapis przeczytanych adresow: [[url, czas], ...]. Najpierw najnowsze, najwyzej [MAX_READ]. */
+    private fun readList(): JSONArray = runCatching {
+        JSONArray(prefs().getString("read", null) ?: "[]")
+    }.getOrDefault(JSONArray())
+
+    /** Liczba zapamietanych przeczytanych artykulow (do licznika w ustawieniach). */
+    fun readCount(): Int = readList().length()
+
+    fun readUrls(): Set<String> {
+        val arr = readList()
+        return (0 until arr.length()).mapNotNull { i -> arr.optJSONArray(i)?.optString(0)?.takeIf { it.isNotBlank() } }.toSet()
+    }
+
+    /**
+     * Zapisuje artykul jako przeczytany. Zapisujemy tylko, gdy ukrywanie jest wlaczone –
+     * przy wylaczonym ustawieniu historia nikomu nie jest potrzebna, a kazde otwarcie
+     * artykulu zapisywaloby plik ustawien.
+     *
+     * Uwaga: `editQuiet`, bo `revision` steruje przebudowa widzetu. Otwarcie artykulu nie
+     * zmienia feedu – widzet przefiltruje cache przy najblizszym renderze, a wymuszamy go
+     * wprost z `OpenArticleActivity`. Dzięki temu nie pobieramy feedu od nowa.
+     */
+    fun markRead(url: String) {
+        if (url.isBlank() || !hideRead) return
+        val old = readList()
+        val out = JSONArray()
+        out.put(JSONArray().put(url).put(System.currentTimeMillis()))
+        for (i in 0 until old.length()) {
+            val e = old.optJSONArray(i) ?: continue
+            if (e.optString(0) != url) out.put(e)
+        }
+        while (out.length() > MAX_READ) out.remove(out.length() - 1)
+        editQuiet { putString("read", out.toString()) }
+    }
+
+    /** Czysci historie przeczytanych (przycisk w ustawieniach). */
+    fun clearRead() {
+        edit { remove("read") }
+    }
+
+    /**
+     * Wagi zrodel: id -> mnoznik rankingu (0.5 – 2.0). Wpisy rowne 1.0 nie sa zapisywane,
+     * wiec pusta mapa oznacza „wszystko bez zmian”.
+     */
+    var sourceWeights: Map<String, Float>
+        get() {
+            val raw = prefs().getString("weights", null) ?: return emptyMap()
+            return runCatching {
+                val o = JSONObject(raw)
+                o.keys().asSequence().associateWith { o.getDouble(it).toFloat() }
+            }.getOrDefault(emptyMap())
+        }
+        set(v) = edit {
+            val o = JSONObject()
+            v.filterValues { it != 1f }.forEach { (id, w) -> o.put(id, w.toDouble()) }
+            putString("weights", o.toString())
+        }
+
     /** Kompletny zrzut ustawien – podstawa eksportu JSON. */
     fun snapshot(): SettingsSnapshot = SettingsSnapshot(
         topics = topics,
@@ -137,6 +203,8 @@ object Prefs {
         themeMode = themeMode,
         dynamicColors = dynamicColors,
         customSources = customSources,
+        hideRead = hideRead,
+        sourceWeights = sourceWeights,
     )
 
     /**
@@ -163,6 +231,10 @@ object Prefs {
             putString("themeMode", s.themeMode)
             putBoolean("dynamicColors", s.dynamicColors)
             putString("custom", customArr.toString())
+            putBoolean("hideRead", s.hideRead)
+            val w = JSONObject()
+            s.sourceWeights.filterValues { it != 1f }.forEach { (id, weight) -> w.put(id, weight.toDouble()) }
+            putString("weights", w.toString())
             putInt("rev", revision + 1)
         }.apply()
     }

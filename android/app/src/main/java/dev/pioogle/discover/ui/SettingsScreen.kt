@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -191,6 +192,9 @@ fun SettingsScreen(
     var muted by remember { mutableStateOf(Prefs.mutedWords) }
     var mutedInput by remember { mutableStateOf("") }
     var feedLimit by remember { mutableStateOf(Prefs.feedLimit) }
+    var hideRead by remember { mutableStateOf(Prefs.hideRead) }
+    var readCount by remember { mutableStateOf(Prefs.readCount()) }
+    var weights by remember { mutableStateOf(Prefs.sourceWeights) }
     var cacheBusy by remember { mutableStateOf(false) }
     var cacheMsg by remember { mutableStateOf<String?>(null) }
     var dataMsg by remember { mutableStateOf<String?>(null) }
@@ -246,6 +250,9 @@ fun SettingsScreen(
                         widgetBgMode = Prefs.widgetBgMode
                         muted = Prefs.mutedWords
                         feedLimit = Prefs.feedLimit
+                        hideRead = Prefs.hideRead
+                        readCount = Prefs.readCount()
+                        weights = Prefs.sourceWeights
                         onThemeMode(Prefs.themeMode)
                         onDynamicColors(Prefs.dynamicColors)
                         dataMsg = ctx.getString(R.string.data_import_done)
@@ -321,7 +328,18 @@ fun SettingsScreen(
                 val list = remote
                 when {
                     list != null -> list.forEach { s ->
-                        SourceRow(s, enabled = s.id !in disabled) { on ->
+                        val w = weights[s.id] ?: 1f
+                        SourceRow(
+                            s,
+                            enabled = s.id !in disabled,
+                            weight = w,
+                            onWeight = {
+                                val next = nextWeight(w)
+                                val map = if (next == 1f) weights - s.id else weights + (s.id to next)
+                                weights = map
+                                Prefs.sourceWeights = map
+                            },
+                        ) { on ->
                             val next = if (on) disabled - s.id else disabled + s.id
                             disabled = next; Prefs.disabledSources = next
                         }
@@ -333,18 +351,34 @@ fun SettingsScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(stringResource(R.string.custom_title), fontSize = 14.sp, color = cs.onSurfaceVariant)
                     custom.forEach { c ->
+                        val w = weights[c.id] ?: 1f
                         SourceRow(
                             SourceInfo(c.id, c.name, c.topic, c.lang, true, c.url),
                             enabled = c.id !in disabled,
+                            weight = w,
                             onRemove = {
                                 custom = custom - c; Prefs.customSources = custom
                                 FeedRepository.forgetCustom(c.id)
+                            },
+                            onWeight = {
+                                val next = nextWeight(w)
+                                val map = if (next == 1f) weights - c.id else weights + (c.id to next)
+                                weights = map
+                                Prefs.sourceWeights = map
                             },
                         ) { on ->
                             val next = if (on) disabled - c.id else disabled + c.id
                             disabled = next; Prefs.disabledSources = next
                         }
                     }
+                }
+                if (weights.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            weights = emptyMap()
+                            Prefs.sourceWeights = emptyMap()
+                        },
+                    ) { Text(stringResource(R.string.weights_reset), color = cs.primary) }
                 }
             }
 
@@ -425,6 +459,25 @@ fun SettingsScreen(
                 ) { Text(stringResource(R.string.save)) }
             }
 
+            Section(stringResource(R.string.read_title), stringResource(R.string.read_sub)) {
+                SettingSwitch(stringResource(R.string.hide_read), hideRead) {
+                    hideRead = it
+                    Prefs.hideRead = it
+                }
+                Text(
+                    stringResource(R.string.read_count, readCount),
+                    fontSize = 13.sp,
+                    color = cs.onSurfaceVariant,
+                )
+                Button(
+                    enabled = readCount > 0,
+                    onClick = {
+                        Prefs.clearRead()
+                        readCount = 0
+                    },
+                ) { Text(stringResource(R.string.read_clear)) }
+            }
+
             Section(stringResource(R.string.limit_title), stringResource(R.string.limit_sub)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(20, 50, 100).forEach { n ->
@@ -494,6 +547,9 @@ fun SettingsScreen(
                         widgetBgMode = "auto"
                         muted = emptySet()
                         feedLimit = 100
+                        hideRead = false
+                        readCount = Prefs.readCount()
+                        weights = emptyMap()
                         onThemeMode("system")
                         onDynamicColors(true)
                         dataMsg = ctx.getString(R.string.reset_done)
@@ -513,17 +569,51 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SourceRow(s: SourceInfo, enabled: Boolean, onRemove: (() -> Unit)? = null, onToggle: (Boolean) -> Unit) {
+private fun SourceRow(
+    s: SourceInfo,
+    enabled: Boolean,
+    weight: Float = 1f,
+    onRemove: (() -> Unit)? = null,
+    onWeight: (() -> Unit)? = null,
+    onToggle: (Boolean) -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(s.name, color = cs.onSurface, fontSize = 15.sp)
             Text("${stringResource(Prefs.TOPIC_RES[s.topic] ?: R.string.topic_other)} · ${s.lang.uppercase()}", color = cs.onSurfaceVariant, fontSize = 12.sp)
         }
+        // Waga rankingu: dotkniecie przechodzi 1 → 1.5 → 2 → 0.5 → 1. Kolor podpowiada,
+        // ze zrodek jest w jakis sposob wyróżniony lub stlumiony.
+        if (onWeight != null) {
+            TextButton(onClick = onWeight, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(
+                    weightLabel(weight),
+                    fontSize = 13.sp,
+                    fontWeight = if (weight == 1f) FontWeight.Normal else FontWeight.SemiBold,
+                    color = when {
+                        weight > 1f -> cs.primary
+                        weight < 1f -> cs.error
+                        else -> cs.onSurfaceVariant
+                    },
+                )
+            }
+        }
         if (onRemove != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.remove), color = cs.error) }
         Switch(checked = enabled, onCheckedChange = onToggle)
     }
 }
+
+/** Następna waga w cyklu 1 → 1,5 → 2 → 0,5 → 1. Nieznana wartość wraca do 1. */
+private fun nextWeight(current: Float): Float {
+    val steps = floatArrayOf(0.5f, 1f, 1.5f, 2f)
+    val idx = steps.indexOfFirst { it == current }.let { if (it < 0) 1 else it }
+    return steps[(idx + 1) % steps.size]
+}
+
+/** „×1”, „×1,5”, „×2” – bez zbędnych zer po przecinku. */
+private fun weightLabel(w: Float): String =
+    if (w == w.toInt().toFloat()) "×${w.toInt()}" else "×$w"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

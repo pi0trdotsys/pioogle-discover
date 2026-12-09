@@ -13,7 +13,14 @@
     <string name="topics_sub">Show articles only from the selected topics.</string>
     <string name="select_all">Select all</string>
     <string name="sources_title">Sources</string>
-    <string name="sources_sub">Turn off sites you don\'t want to see.</string>
+    <string name="sources_sub">Turn off sites you don\'t want to see. Tap ×1 to boost (×2) or mute (×0.5) a source in the ranking.</string>
+    <string name="weights_reset">Reset all weights</string>
+    <string name="read_title">Read articles</string>
+    <string name="read_sub">When on, articles you have already opened disappear from the feed and the widget.</string>
+    <string name="hide_read">Hide read articles</string>
+    <string name="read_count">%1$d articles remembered as read.</string>
+    <string name="read_clear">Clear read history</string>
+    <string name="widget_all_read">All caught up – everything read.</string>
     <string name="sources_error">Couldn\'t load the source list. Check your connection.</string>
     <string name="loading">Loading…</string>
     <string name="custom_title">Your RSS feeds</string>
@@ -61,7 +68,7 @@
     <string name="interval_min">%1$d min</string>
     <string name="lawn_title">How to connect the feed in Lawnchair</string>
     <string name="lawn_steps">1. In the app drawer, type /lawnchairdebug in the search bar.\n2. In Lawnchair settings (wrench icon), enable ignoring the feed whitelist.\n3. Settings → Home screen → turn on the feed and choose Pioogle Discover.\n4. Swipe right from the left edge of the home screen.</string>
-    <string name="version_footer">Pioogle Discover 0.14.0 beta</string>
+    <string name="version_footer">Pioogle Discover 0.15.0 beta</string>
     <string name="remove">Remove</string>
     <string name="add_title">Add your own RSS feed</string>
     <string name="add_sub">The address must start with https://. Articles are fetched by the phone, not by our server.</string>

@@ -202,12 +202,22 @@ class OverlayService : Service() {
         shownRevision = Prefs.revision
         val cached = cache
         if (cached != null && cacheRevision == Prefs.revision && SystemClock.elapsedRealtime() - cachedAt < CACHE_TTL_MS) {
-            items = cached
+            items = hideRead(cached)
             render()
             prefetchNext()
         } else {
             fetch(Mode.INITIAL)
         }
+    }
+
+    /**
+     * Odfiltrowuje juz przeczytane artykuly, gdy uzytkownik wlaczyl „ukryj przeczytane”.
+     * Historia zmienia sie bez podbijania `revision`, wiec filtrujemy przy kazdym renderze.
+     */
+    private fun hideRead(list: List<Card>): List<Card> {
+        if (!Prefs.hideRead) return list
+        val read = Prefs.readUrls()
+        return if (read.isEmpty()) list else list.filter { it.url !in read }
     }
 
     private enum class Mode { INITIAL, REFRESH, MORE }
@@ -252,7 +262,8 @@ class OverlayService : Service() {
         }
     }
 
-    private fun applyFresh(mode: Mode, wanted: Int, fresh: List<Card>) {
+    private fun applyFresh(mode: Mode, wanted: Int, raw: List<Card>) {
+        val fresh = hideRead(raw)
         val known = items.map { it.id }.toSet()
         val newOnes = fresh.filter { it.id !in known }
         limit = wanted
@@ -361,6 +372,9 @@ class OverlayService : Service() {
         if (!Settings.canDrawOverlays(this)) {
             toast(getString(R.string.toast_saw))
         }
+        // Zapisujemy przed startem przegladarki, zeby artykul zniknal z listy juz przy
+        // nastepnym odswiezeniu. Przy wylaczonym „ukryj przeczytane” jest to no-op.
+        Prefs.markRead(url)
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addCategory(Intent.CATEGORY_BROWSABLE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

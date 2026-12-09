@@ -13,7 +13,14 @@
     <string name="topics_sub">Pokazuj artykuły tylko z zaznaczonych tematów.</string>
     <string name="select_all">Zaznacz wszystkie</string>
     <string name="sources_title">Źródła</string>
-    <string name="sources_sub">Wyłącz serwisy, których nie chcesz widzieć.</string>
+    <string name="sources_sub">Wyłącz serwisy, których nie chcesz widzieć. Dotknij ×1, aby podbić (×2) lub stłumić (×0,5) źródło w rankingu.</string>
+    <string name="weights_reset">Wyzeruj wszystkie wagi</string>
+    <string name="read_title">Przeczytane artykuły</string>
+    <string name="read_sub">Po włączeniu otwarte artykuły znikają z panelu i z widżetu.</string>
+    <string name="hide_read">Ukrywaj przeczytane</string>
+    <string name="read_count">Zapamiętano %1$d przeczytanych artykułów.</string>
+    <string name="read_clear">Wyczyść historię</string>
+    <string name="widget_all_read">Wszystko przeczytane.</string>
     <string name="sources_error">Nie udało się pobrać listy źródeł. Sprawdź połączenie.</string>
     <string name="loading">Ładowanie…</string>
     <string name="custom_title">Twoje kanały RSS</string>
@@ -61,7 +68,7 @@
     <string name="interval_min">%1$d min</string>
     <string name="lawn_title">Jak podpiąć feed w Lawnchair</string>
     <string name="lawn_steps">1. W szufladzie aplikacji wpisz w wyszukiwarce /lawnchairdebug.\n2. W ustawieniach Lawnchair (ikona klucza) włącz ignorowanie białej listy feedu.\n3. Ustawienia → Ekran główny → włącz feed i wybierz Pioogle Discover.\n4. Przesuń palcem w prawo od lewej krawędzi ekranu głównego.</string>
-    <string name="version_footer">Pioogle Discover 0.14.0 beta</string>
+    <string name="version_footer">Pioogle Discover 0.15.0 beta</string>
     <string name="remove">Usuń</string>
     <string name="add_title">Dodaj własny kanał RSS</string>
     <string name="add_sub">Adres musi zaczynać się od https://. Artykuły pobiera telefon, bez naszego serwera.</string>

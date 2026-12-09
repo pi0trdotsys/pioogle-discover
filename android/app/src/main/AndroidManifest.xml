@@ -21,6 +21,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Trampolina otwierania artykulu z widzetu przy „ukryj przeczytane”:
+             zapisuje adres w historii i dopiero potem odpala przegladarke. -->
+        <activity
+            android:name=".OpenArticleActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver android:name=".widget.NewsWidgetReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

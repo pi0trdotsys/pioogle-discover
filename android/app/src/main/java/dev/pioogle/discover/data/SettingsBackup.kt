@@ -20,6 +20,8 @@ data class SettingsSnapshot(
     val themeMode: String,
     val dynamicColors: Boolean,
     val customSources: List<CustomSource>,
+    val hideRead: Boolean,
+    val sourceWeights: Map<String, Float>,
 )
 
 /**
@@ -47,6 +49,10 @@ object SettingsBackup {
         o.put("widgetBgMode", s.widgetBgMode)
         o.put("themeMode", s.themeMode)
         o.put("dynamicColors", s.dynamicColors)
+        o.put("hideRead", s.hideRead)
+        val weights = JSONObject()
+        s.sourceWeights.filterValues { it != 1f }.forEach { (id, w) -> weights.put(id, w.toDouble()) }
+        o.put("sourceWeights", weights)
         val custom = JSONArray()
         s.customSources.forEach {
             custom.put(
@@ -88,6 +94,13 @@ object SettingsBackup {
             )
         }
 
+        val weightsObj = o.optJSONObject("sourceWeights")
+        val weights: Map<String, Float> = if (weightsObj == null) emptyMap() else {
+            weightsObj.keys().asSequence()
+                .associateWith { id -> weightsObj.getDouble(id).toFloat().coerceIn(0.5f, 2f) }
+                .filterValues { it != 1f }
+        }
+
         return SettingsSnapshot(
             topics = strings("topics").ifEmpty { Prefs.ALL_TOPICS.toSet() },
             language = o.optString("language", "pl").ifBlank { "pl" },
@@ -101,6 +114,8 @@ object SettingsBackup {
             themeMode = o.optString("themeMode", "system").takeIf { it in setOf("system", "light", "dark") } ?: "system",
             dynamicColors = o.optBoolean("dynamicColors", true),
             customSources = custom,
+            hideRead = o.optBoolean("hideRead", false),
+            sourceWeights = weights,
         )
     }
 

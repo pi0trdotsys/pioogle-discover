@@ -46,6 +46,7 @@ object Rss {
                     title = clean(title),
                     url = url,
                     source = source.name,
+                    sourceId = source.id,
                     publishedAt = parseDate(date, now),
                     reason = null,
                     imageUrl = img?.takeIf { it.startsWith("http") },

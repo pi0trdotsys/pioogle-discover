@@ -11,6 +11,8 @@ data class Card(
     val title: String,
     val url: String,
     val source: String,
+    /** Identyfikator zrodla (API albo wlasny RSS) – klucz dla wag uzytkownika. */
+    val sourceId: String,
     val publishedAt: Long,
     val reason: String?,
     val imageUrl: String?,
@@ -117,11 +119,13 @@ object FeedRepository {
         if (callApi && apiError != null && customs.isEmpty()) throw apiError!!
 
         val muted = Prefs.mutedWords
+        // Wagi zrodla: uzytkownik moze podbic lub obnizyc ranking wybranego serwisu (0.5 – 2.0).
+        val weights = Prefs.sourceWeights
         return (api + customCards)
             .filter { it.topic in topics }
             .filter { card -> muted.none { w -> card.title.contains(w, ignoreCase = true) } }
             .distinctBy { it.url }
-            .sortedByDescending { it.score }
+            .sortedByDescending { it.score * (weights[it.sourceId] ?: 1f) }
             .take(limit)
     }
 
@@ -154,6 +158,7 @@ object FeedRepository {
                 title = a.getString("title"),
                 url = a.getString("url"),
                 source = names[sourceId] ?: sourceId,
+                sourceId = sourceId,
                 publishedAt = a.getLong("publishedAt"),
                 imageUrl = a.optString("imageUrl").takeIf { it.startsWith("http") },
                 reason = if (reasons != null && reasons.length() > 0) reasons.getString(0) else null,

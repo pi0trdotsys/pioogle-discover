@@ -49,6 +49,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.pioogle.discover.R
+import dev.pioogle.discover.OpenArticleActivity
 import dev.pioogle.discover.data.Card
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
@@ -76,6 +77,12 @@ class NewsWidget : GlanceAppWidget() {
         private const val DISK_TTL_MS = 30 * 60 * 1000L
         private const val FEED_CACHE_FILE = "pioogle_feed_cache.json"
         private const val ITEMS = 30
+
+        /**
+         * Wersja formatu cache na dysku. V2 dodaje `sourceId` (wagi zrodel) – stary plik
+         * bez tego pola nie ma sensu ratowac, wiec po prostu pobieramy feed od nowa.
+         */
+        private const val CACHE_VERSION = 2
 
         /**
          * Szerokosc miniatury w karuzeli. Glance tlumaczy LazyColumn na RemoteCollectionItems, czyli
@@ -111,27 +118,36 @@ class NewsWidget : GlanceAppWidget() {
         @Volatile private var lastRefreshAt = 0L
 
         private fun loadDisk(context: Context, rev: Int, ttlMs: Long): List<Card>? {
-            val cached = diskCache ?: readFromDisk(context, rev) ?: return null
-            if (diskRev != rev) return null
-            if (SystemClock.elapsedRealtime() - diskFetchedAt >= ttlMs) return null
-            return cached
+            // Najpierw pamiec procesu, potem plik. Zegar musi byc scisly (wall clock), bo
+            // elapsedRealtime startuje od zera po restarcie urzadzenia – dlatego plik trzyma
+            // wlasny znacznik `fetchedAt`. Wcześniejsza wersja porownywalala `diskRev` zanim
+            // zdolala je ustawic, wiec po restarcie cache dyskowy byl martwy i kazdy render
+            // szedl do sieci.
+            val mem = diskCache
+            if (mem != null && diskRev == rev && System.currentTimeMillis() - diskFetchedAt < ttlMs) return mem
+            return readFromDisk(context, rev, ttlMs)
         }
 
-        private fun readFromDisk(context: Context, rev: Int): List<Card>? {
+        private fun readFromDisk(context: Context, rev: Int, ttlMs: Long): List<Card>? {
             return try {
                 val text = context.applicationContext.openFileInput(FEED_CACHE_FILE).bufferedReader().use { it.readText() }
                 val root = JSONObject(text)
+                if (root.optInt("v", 1) != CACHE_VERSION) return null
                 if (root.optInt("rev", -1) != rev) return null
+                val fetchedAt = root.optLong("fetchedAt", 0L)
+                if (fetchedAt <= 0L || System.currentTimeMillis() - fetchedAt >= ttlMs) return null
                 val arr = root.getJSONArray("items")
                 val out = mutableListOf<Card>()
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    val src = o.getString("source")
                     out.add(
                         Card(
                             id = o.getString("id"),
                             title = o.getString("title"),
                             url = o.getString("url"),
-                            source = o.getString("source"),
+                            source = src,
+                            sourceId = o.optString("sourceId").ifBlank { src },
                             publishedAt = o.getLong("publishedAt"),
                             reason = if (o.isNull("reason")) null else o.getString("reason"),
                             imageUrl = if (o.isNull("imageUrl")) null else o.getString("imageUrl"),
@@ -140,6 +156,10 @@ class NewsWidget : GlanceAppWidget() {
                         ),
                     )
                 }
+                // Zapamiętujemy tez w pamieci, zeby kolejny render nie czytal pliku ponownie.
+                diskCache = out
+                diskFetchedAt = fetchedAt
+                diskRev = rev
                 out
             } catch (_: Exception) {
                 null
@@ -148,12 +168,16 @@ class NewsWidget : GlanceAppWidget() {
 
         private fun saveDisk(context: Context, rev: Int, cards: List<Card>) {
             try {
+                val now = System.currentTimeMillis()
                 val root = JSONObject()
+                root.put("v", CACHE_VERSION)
                 root.put("rev", rev)
+                root.put("fetchedAt", now)
                 val arr = JSONArray()
                 cards.forEach { c ->
                     val o = JSONObject()
                     o.put("id", c.id).put("title", c.title).put("url", c.url).put("source", c.source)
+                    o.put("sourceId", c.sourceId)
                     o.put("publishedAt", c.publishedAt).put("reason", c.reason ?: JSONObject.NULL).put("imageUrl", c.imageUrl ?: JSONObject.NULL)
                     o.put("topic", c.topic).put("score", c.score)
                     arr.put(o)
@@ -161,7 +185,7 @@ class NewsWidget : GlanceAppWidget() {
                 root.put("items", arr)
                 context.applicationContext.openFileOutput(FEED_CACHE_FILE, Context.MODE_PRIVATE).use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
                 diskCache = cards
-                diskFetchedAt = SystemClock.elapsedRealtime()
+                diskFetchedAt = now
                 diskRev = rev
             } catch (_: Exception) {
                 // Brak miejsca / błąd IO – cache się nie zapisze, feed wróci do sieci.
@@ -193,22 +217,39 @@ class NewsWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // Launcher potrafi odpytywac widzet przy kazdym odblokowaniu; swieze dane z pamieci oszczedzaja siec i przeladowania.
         Prefs.init(context)
+        // Historia przeczytanych zmienia sie BEZ podbijania `revision` (markRead), wiec cache
+        // przefiltrujemy przy kazdym renderze – dzięki temu otwarcie artykulu z widzetu
+        // od razu go usuwa, a bez sieci nie pobieramy feedu od nowa.
+        val readSet = if (Prefs.hideRead) Prefs.readUrls() else emptySet()
+        // Przy ukrywaniu przeczytanych pobieramy wiecej, bo czesc wyniku odfiltrujemy.
+        val fetchLimit = if (readSet.isEmpty()) ITEMS else maxOf(ITEMS, Prefs.widgetItems * 4)
+
         val cached = cachedRows
         val force = forceNetwork
         val usable = cached != null && cachedRev == Prefs.revision && SystemClock.elapsedRealtime() - cachedAt < TTL_MS
-        val rows: List<Row2> = if (usable && !force) cached!!
-        else runCatching { withContext(Dispatchers.IO) {
+        // Cache pamieci: odfiltrowany, ale tylko gdy po filtrze zostalo cos do pokazania.
+        // Gdy wszystko jest przeczytane, zwracamy null i idziemy po wiecej artykulow.
+        val fromMemory: List<Row2>? = if (usable && !force) {
+            val kept = if (readSet.isEmpty()) cached!! else cached!!.filter { it.card.url !in readSet }
+            if (kept.isNotEmpty() || cached!!.isEmpty()) kept else null
+        } else null
+
+        // Czy pobrany feed w ogole mial tresc? Rozroznia „wszystko przeczytane” od awarii sieci.
+        var feedHadContent = false
+
+        val rows: List<Row2> = fromMemory ?: runCatching { withContext(Dispatchers.IO) {
             if (force) {
                 Log.i(LOG_TAG, "Odswiezenie wymuszone – pomijam cache, pobieram feed z sieci")
                 // Tez kasujemy cache RSS wlasnych kanalow, zeby tap refresh dociagnal nowe wpisy.
                 FeedRepository.invalidate()
             }
             val fromDisk = if (force) null else loadDisk(context, Prefs.revision, DISK_TTL_MS)
-            val all = fromDisk ?: runCatching { FeedRepository.load(ITEMS) }.getOrDefault(emptyList())
-            // Do dysku zapisujemy PELNY feed, a widzet renderuje tylko `widgetItems` stron –
-            // dzieki temu zwiekszenie liczby stron nie wymaga ponownego pobierania.
+            val all = fromDisk ?: runCatching { FeedRepository.load(fetchLimit) }.getOrDefault(emptyList())
+            feedHadContent = all.isNotEmpty()
+            // Do dysku zapisujemy PELNY, nieprzefiltrowany feed – filtry (ukryj przeczytane)
+            // zmieniaja sie bez zapisu, a widzet renderuje tylko `widgetItems` stron.
             if (fromDisk == null && all.isNotEmpty()) saveDisk(context, Prefs.revision, all)
-            val cards = all.take(Prefs.widgetItems)
+            val cards = all.filter { it.url !in readSet }.take(Prefs.widgetItems)
             val withImages = Prefs.widgetImages
             // Miniatury pobieramy rownolegle; male, bo cala paczka RemoteViews ma limit pamieci.
             coroutineScope {
@@ -219,17 +260,29 @@ class NewsWidget : GlanceAppWidget() {
         } }.getOrDefault(emptyList()).let { fresh ->
             // Jedna proba na tapniecie – nawet gdy siec zawiedzie, nie blokujemy kolejnych renderow.
             forceNetwork = false
-            // Gdy sieci brak, zostaw to, co juz pokazywalismy.
-            if (fresh.isEmpty()) (cached ?: fresh) else fresh.also {
-                cachedRows = it
-                cachedRev = Prefs.revision
-                cachedAt = SystemClock.elapsedRealtime()
-                lastRefreshAt = System.currentTimeMillis()
-                saveDisk(context, Prefs.revision, it.map { r -> r.card })
+            when {
+                fresh.isNotEmpty() -> fresh.also {
+                    cachedRows = it
+                    cachedRev = Prefs.revision
+                    cachedAt = SystemClock.elapsedRealtime()
+                    lastRefreshAt = System.currentTimeMillis()
+                }
+                // Feed byl dostepny, ale caly jest juz przeczytany: zapisujemy pusty cache,
+                // zeby kolejny render nie pobieral feedu w kółko.
+                feedHadContent -> emptyList<Row2>().also {
+                    cachedRows = it
+                    cachedRev = Prefs.revision
+                    cachedAt = SystemClock.elapsedRealtime()
+                }
+                // Gdy sieci brak, zostaw to, co juz pokazywalismy.
+                else -> fromMemory ?: emptyList()
             }
         }
         val theme = runCatching { DayThemeEngine.forMode(Prefs.widgetBgMode) }.getOrDefault(DayTheme(id = "auto", label = ""))
-        provideContent { GlanceTheme { Content(rows, theme) } }
+        // Pusty widzet przy wlaczonym ukrywaniu zwykle znaczy „juz wszystko przeczytane”,
+        // a nie „brak sieci” – pokazujemy wiec inny komunikat.
+        val allRead = rows.isEmpty() && readSet.isNotEmpty()
+        provideContent { GlanceTheme { Content(rows, theme, allRead) } }
     }
 
     /**
@@ -243,7 +296,7 @@ class NewsWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Content(rows: List<Row2>, theme: DayTheme) {
+    private fun Content(rows: List<Row2>, theme: DayTheme, allRead: Boolean) {
         // 720 px wystarcza (to gradient + poswiata), a trzyma calkowity rozmiar paczki RemoteViews
         // bezpiecznie ponizej limitu transakcji binder.
         val bgProvider = runCatching { BitmapImageProvider(DayThemeEngine.renderBackground(theme, 720)) }.getOrNull() ?: ImageProvider(R.drawable.widget_bg)
@@ -287,7 +340,7 @@ class NewsWidget : GlanceAppWidget() {
             )
             if (rows.isEmpty()) {
                 Text(
-                    LocalContext.current.getString(R.string.widget_empty),
+                    LocalContext.current.getString(if (allRead) R.string.widget_all_read else R.string.widget_empty),
                     modifier = GlanceModifier.padding(8.dp),
                     style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp),
                 )
@@ -315,8 +368,17 @@ class NewsWidget : GlanceAppWidget() {
 @Composable
 private fun CarouselPage(r: Row2, theme: DayTheme) {
     val c = theme.colors
+    val context = LocalContext.current
+    // Przy ukrywaniu przeczytanych adres musi trafic do historii ZANIM odpalimy przegladarke.
+    // Glance nie daje na to miejsca w LazyColumn, wiec przezroczysta OpenArticleActivity robi
+    // to za nas. Domyslnie (ukrywanie wylaczone) zostaje bezposrednie ACTION_VIEW – dzieki
+    // temu wylaczenie funkcji nie zmienia dzialania otwierania artykulow nawet o jotę.
     val open = runCatching {
-        actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.card.url)))
+        if (Prefs.hideRead) {
+            actionStartActivity(Intent(context, OpenArticleActivity::class.java).setData(Uri.parse(r.card.url)))
+        } else {
+            actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.card.url)))
+        }
     }.getOrNull()
     var cardMod = GlanceModifier
         .fillMaxWidth()
