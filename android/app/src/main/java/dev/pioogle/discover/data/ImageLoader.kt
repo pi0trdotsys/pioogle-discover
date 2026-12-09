@@ -16,8 +16,7 @@ object ImageLoader {
     }
 
     /** Zwraca null, gdy adres nie jest obrazem (np. embed YouTube) albo pobranie sie nie uda. */
-    fun load(url: String, targetWidth: Int): Bitmap? {
-        val key = "$url@$targetWidth"
+    fun load(url: String, targetWidth: Int): Bitmap? {        val key = "$url@$targetWidth"
         cache.get(key)?.let { return it }
         val bytes = runCatching { download(url) }.getOrNull() ?: return null
 
@@ -31,6 +30,11 @@ object ImageLoader {
         val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
         cache.put(key, bmp)
         return bmp
+    }
+
+    /** Czysci pamiec podreczna miniatur (uzywane przez „Wyczysc cache”). */
+    fun clear() {
+        cache.evictAll()
     }
 
     private fun download(url: String): ByteArray {

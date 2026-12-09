@@ -78,13 +78,10 @@ class NewsWidget : GlanceAppWidget() {
         private const val ITEMS = 30
 
         /**
-         * Liczba stron karuzeli. Glance tlumaczy LazyColumn na RemoteCollectionItems, czyli
-         * WSZYSTKIE strony trafiaja do jednej paczki RemoteViews – dlatego liczbe stron
-         * (i rozdzielczosc miniatur) trzymamy w ryzach, zeby nie przekroczyc limitu transakcji.
+         * Szerokosc miniatury w karuzeli. Glance tlumaczy LazyColumn na RemoteCollectionItems, czyli
+         * WSZYSTKIE strony trafiaja do jednej paczki RemoteViews – dlatego rozdzielczosc miniatur
+         * i liczba stron (Prefs.widgetItems) trzymamy w ryzach, zeby nie przekroczyc limitu transakcji.
          */
-        private const val CAROUSEL_ITEMS = 8
-
-        /** Szerokosc miniatury w karuzeli. Wystarczy do czytelnego naglowka, a oszczedza pamiec. */
         private const val THUMB_WIDTH = 320
 
         const val REFRESH_WORK_NAME = "pioogle_widget_refresh"
@@ -163,6 +160,17 @@ class NewsWidget : GlanceAppWidget() {
 
         /** Wymusza pobranie swiezych danych przy najblizszym odswiezeniu widzetu. */
         fun invalidate() { cachedAt = 0L }
+
+        /** Usuwa trwaly cache feedu widzetu i jego pamiec podreczna. */
+        fun clearDiskCache(context: Context) {
+            runCatching { context.applicationContext.deleteFile(FEED_CACHE_FILE) }
+            diskCache = null
+            diskFetchedAt = 0L
+            diskRev = -1
+            cachedRows = null
+            cachedAt = 0L
+            cachedRev = -1
+        }
     }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -173,13 +181,18 @@ class NewsWidget : GlanceAppWidget() {
         val rows: List<Row2> = if (usable) cached!!
         else runCatching { withContext(Dispatchers.IO) {
             val fromDisk = loadDisk(context, Prefs.revision, DISK_TTL_MS)
-            val cards = fromDisk ?: runCatching { FeedRepository.load(ITEMS) }.getOrDefault(emptyList())
-            // Miniatury pobieramy rownolegle i tylko dla stron karuzeli – male, bo RemoteViews ma limit pamieci.
+            val all = fromDisk ?: runCatching { FeedRepository.load(ITEMS) }.getOrDefault(emptyList())
+            // Do dysku zapisujemy PELNY feed, a widzet renderuje tylko `widgetItems` stron –
+            // dzieki temu zwiekszenie liczby stron nie wymaga ponownego pobierania.
+            if (fromDisk == null && all.isNotEmpty()) saveDisk(context, Prefs.revision, all)
+            val cards = all.take(Prefs.widgetItems)
+            val withImages = Prefs.widgetImages
+            // Miniatury pobieramy rownolegle; male, bo cala paczka RemoteViews ma limit pamieci.
             coroutineScope {
-                cards.take(CAROUSEL_ITEMS).map { c ->
-                    async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, THUMB_WIDTH) }) }
+                cards.map { c ->
+                    async { Row2(c, if (withImages) c.imageUrl?.let { ImageLoader.load(it, THUMB_WIDTH) } else null) }
                 }.awaitAll()
-            } + cards.drop(CAROUSEL_ITEMS).map { Row2(it, null) }
+            }
         } }.getOrDefault(emptyList()).let { fresh ->
             // Gdy sieci brak, zostaw to, co juz pokazywalismy.
             if (fresh.isEmpty()) (cached ?: fresh) else fresh.also {
@@ -189,7 +202,7 @@ class NewsWidget : GlanceAppWidget() {
                 saveDisk(context, Prefs.revision, it.map { r -> r.card })
             }
         }
-        val theme = runCatching { DayThemeEngine.today() }.getOrDefault(DayTheme(id = "auto", label = ""))
+        val theme = runCatching { DayThemeEngine.forMode(Prefs.widgetBgMode) }.getOrDefault(DayTheme(id = "auto", label = ""))
         provideContent { GlanceTheme { Content(rows, theme) } }
     }
 

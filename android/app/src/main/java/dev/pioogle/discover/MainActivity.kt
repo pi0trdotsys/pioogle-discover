@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.glance.appwidget.updateAll
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -37,8 +38,18 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         setContent {
-            PioogleTheme {
-                SettingsScreen(canOpenArticles = canOpenArticles, onGrantOpenArticles = ::openOverlayPermissionSettings)
+            // Stan motywu trzymamy w Compose, zeby przełączanie dzialalo od razu (bez restartu).
+            var themeMode by remember { mutableStateOf(Prefs.themeMode) }
+            var dynamicColors by remember { mutableStateOf(Prefs.dynamicColors) }
+            PioogleTheme(themeMode, dynamicColors) {
+                SettingsScreen(
+                    canOpenArticles = canOpenArticles,
+                    onGrantOpenArticles = ::openOverlayPermissionSettings,
+                    themeMode = themeMode,
+                    onThemeMode = { themeMode = it; Prefs.themeMode = it },
+                    dynamicColors = dynamicColors,
+                    onDynamicColors = { dynamicColors = it; Prefs.dynamicColors = it },
+                )
             }
         }
 

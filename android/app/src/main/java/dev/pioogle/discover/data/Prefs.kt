@@ -37,6 +37,11 @@ object Prefs {
         }.apply()
     }
 
+    /** Zapis bez podbijania `revision` – dla ustawien, ktore nie dotycza widzetu. */
+    private fun editQuiet(block: SharedPreferences.Editor.() -> Unit) {
+        prefs().edit().apply(block).apply()
+    }
+
     var topics: Set<String>
         get() = prefs().getStringSet("topics", null) ?: ALL_TOPICS.toSet()
         set(v) = edit { putStringSet("topics", v.toSet()) }
@@ -72,4 +77,44 @@ object Prefs {
     var refreshIntervalMin: Int
         get() = prefs().getInt("refreshIntervalMin", 15)
         set(v) = edit { putInt("refreshIntervalMin", v) }
+
+    /** Liczba stron karuzeli w widzecie (4 / 8 / 12). */
+    var widgetItems: Int
+        get() = prefs().getInt("widgetItems", 8).coerceIn(4, 12)
+        set(v) = edit { putInt("widgetItems", v) }
+
+    /** Czy karuzela ma pobierac i wyswietlac miniatury artykulow. */
+    var widgetImages: Boolean
+        get() = prefs().getBoolean("widgetImages", true)
+        set(v) = edit { putBoolean("widgetImages", v) }
+
+    /** Tlo widzetu: "auto" (pora dnia + swieta), "day", "night". */
+    var widgetBgMode: String
+        get() = prefs().getString("widgetBgMode", "auto") ?: "auto"
+        set(v) = edit { putString("widgetBgMode", v) }
+
+    /** Motyw ekranu ustawien: "system", "light", "dark". */
+    var themeMode: String
+        get() = prefs().getString("themeMode", "system") ?: "system"
+        set(v) = editQuiet { putString("themeMode", v) }
+
+    /** Material You – kolory z tapety (Android 12+). */
+    var dynamicColors: Boolean
+        get() = prefs().getBoolean("dynamicColors", true)
+        set(v) = editQuiet { putBoolean("dynamicColors", v) }
+
+    /**
+     * Wyciszone slowa – artykule, ktorych tytul zawiera ktorekolwiek z nich, nie sa pokazywane.
+     * Zapisujemy zawsze male litery i bez pustych wpisow, zeby filtrowanie bylo proste.
+     */
+    var mutedWords: Set<String>
+        get() = prefs().getStringSet("muted", null)?.toSet() ?: emptySet()
+        set(v) = edit {
+            putStringSet("muted", v.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet())
+        }
+
+    /** Limit artykulow w panelu nakladki (20 / 50 / 100). Nie dotyczy widzetu. */
+    var feedLimit: Int
+        get() = prefs().getInt("feedLimit", 100).coerceIn(20, 100)
+        set(v) = editQuiet { putInt("feedLimit", v) }
 }

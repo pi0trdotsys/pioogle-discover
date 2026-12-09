@@ -63,6 +63,12 @@ object SourcesRepository {
 
     fun custom(): List<SourceInfo> =
         Prefs.customSources.map { SourceInfo(it.id, it.name, it.topic, it.lang, true, it.url) }
+
+    /** Zeruje cache listy zrodel (wymusza pobranie przy nastepnym otwarciu panelu). */
+    fun clear() {
+        cached = null
+        cachedAt = 0L
+    }
 }
 
 object FeedRepository {
@@ -110,11 +116,19 @@ object FeedRepository {
 
         if (callApi && apiError != null && customs.isEmpty()) throw apiError!!
 
+        val muted = Prefs.mutedWords
         return (api + customCards)
             .filter { it.topic in topics }
+            .filter { card -> muted.none { w -> card.title.contains(w, ignoreCase = true) } }
             .distinctBy { it.url }
             .sortedByDescending { it.score }
             .take(limit)
+    }
+
+    /** Czysci pamieci podreczne pobieranych kanalow (uzywane przez „Wyczysc cache”). */
+    fun clearCaches() {
+        synchronized(customCache) { customCache.clear() }
+        SourcesRepository.clear()
     }
 
     private fun fetchApi(url: String, names: Map<String, String>): List<Card> {

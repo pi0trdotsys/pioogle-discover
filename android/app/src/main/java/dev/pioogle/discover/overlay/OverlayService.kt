@@ -212,6 +212,9 @@ class OverlayService : Service() {
 
     private enum class Mode { INITIAL, REFRESH, MORE }
 
+    /** Maks. liczba artykulow w panelu: uzytkownik moze zejsc do 20/50, domyslnie 100. */
+    private fun itemCap(): Int = minOf(MAX_ITEMS, Prefs.feedLimit)
+
     private fun fetch(mode: Mode) {
         if (loading) {
             if (mode == Mode.REFRESH) refresh?.isRefreshing = false
@@ -222,7 +225,7 @@ class OverlayService : Service() {
             Mode.MORE -> limit + PAGE
             Mode.REFRESH -> maxOf(limit, PAGE)
             Mode.INITIAL -> PAGE
-        }.coerceAtMost(MAX_ITEMS)
+        }.coerceAtMost(itemCap())
         // Kolejna porcja czesto jest juz pobrana w tle - wtedy doladowanie jest natychmiastowe.
         val ready = prefetched
         if (mode == Mode.MORE && ready != null && prefetchedWanted == wanted && prefetchedRev == Prefs.revision) {
@@ -276,8 +279,8 @@ class OverlayService : Service() {
 
     /** Pobiera w tle nastepna porcje (razem z obrazkami), zeby przewiniecie na dol nie czekalo na siec. */
     private fun prefetchNext() {
-        if (prefetching || exhausted || limit >= MAX_ITEMS) return
-        val wanted = (limit + PAGE).coerceAtMost(MAX_ITEMS)
+        if (prefetching || exhausted || limit >= itemCap()) return
+        val wanted = (limit + PAGE).coerceAtMost(itemCap())
         val rev = Prefs.revision
         if (prefetched != null && prefetchedWanted == wanted && prefetchedRev == rev) return
         prefetching = true

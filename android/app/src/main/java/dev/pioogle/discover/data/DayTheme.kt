@@ -124,6 +124,16 @@ object DayThemeEngine {
         return theme(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH), c.get(Calendar.HOUR_OF_DAY))
     }
 
+    /**
+     * Motyw wg wyboru uzytkownika: "auto" (swiezo: swieta, inaczej pora dnia),
+     * "day" (zawsze dzienny), "night" (zawsze nocny).
+     */
+    fun forMode(mode: String): DayTheme = when (mode) {
+        "day" -> dayTheme(12)
+        "night" -> dayTheme(23)
+        else -> today()
+    }
+
     fun theme(year: Int, month: Int, day: Int, hour: Int = 12): DayTheme {
         val holiday = HolidayCalendar.holidayAt(year, month, day)
         return if (holiday != null) holidayTheme(holiday) else dayTheme(hour)

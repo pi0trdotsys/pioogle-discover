@@ -56,21 +56,33 @@ import androidx.compose.ui.res.stringResource
 import dev.pioogle.discover.R
 import dev.pioogle.discover.data.CustomSource
 import dev.pioogle.discover.data.FeedRepository
+import dev.pioogle.discover.data.ImageLoader
 import dev.pioogle.discover.data.Prefs
 import dev.pioogle.discover.data.SourceInfo
 import dev.pioogle.discover.data.SourcesRepository
+import dev.pioogle.discover.widget.NewsWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
 
-/** Material You: kolory z tapety (Android 12+), a na starszych wersjach staly zestaw w stylu Google. */
+/**
+ * Material You: kolory z tapety (Android 12+), a na starszych wersjach staly zestaw w stylu Google.
+ *
+ * @param themeMode "system", "light" albo "dark" – wymuszony tryb z ustawien.
+ * @param dynamicColors czy uzywac kolorow z tapety (Material You).
+ */
 @Composable
-fun PioogleTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun PioogleTheme(themeMode: String, dynamicColors: Boolean, content: @Composable () -> Unit) {
+    val dark = when (themeMode) {
+        "light" -> false
+        "dark" -> true
+        else -> isSystemInDarkTheme()
+    }
     val context = LocalContext.current
+    val useDynamic = dynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val scheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        useDynamic ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> darkColorScheme(primary = Color(0xFF8AB4F8), secondaryContainer = Color(0xFF3C4A6B))
         else -> lightColorScheme(primary = Color(0xFF1A73E8))
@@ -141,14 +153,41 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** Wiersz „etykieta + przełącznik” – używany w sekcjach ustawień. */
+@Composable
+private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(canOpenArticles: Boolean, onGrantOpenArticles: () -> Unit) {
+fun SettingsScreen(
+    canOpenArticles: Boolean,
+    onGrantOpenArticles: () -> Unit,
+    themeMode: String,
+    onThemeMode: (String) -> Unit,
+    dynamicColors: Boolean,
+    onDynamicColors: (Boolean) -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var topics by remember { mutableStateOf(Prefs.topics) }
     var language by remember { mutableStateOf(Prefs.language) }
     var disabled by remember { mutableStateOf(Prefs.disabledSources) }
     var custom by remember { mutableStateOf(Prefs.customSources) }
+    var widgetItems by remember { mutableStateOf(Prefs.widgetItems) }
+    var widgetImages by remember { mutableStateOf(Prefs.widgetImages) }
+    var widgetBgMode by remember { mutableStateOf(Prefs.widgetBgMode) }
+    var muted by remember { mutableStateOf(Prefs.mutedWords) }
+    var mutedInput by remember { mutableStateOf("") }
+    var feedLimit by remember { mutableStateOf(Prefs.feedLimit) }
+    var cacheBusy by remember { mutableStateOf(false) }
+    var cacheMsg by remember { mutableStateOf<String?>(null) }
     var remote by remember { mutableStateOf<List<SourceInfo>?>(null) }
     var remoteError by remember { mutableStateOf(false) }
 
@@ -233,6 +272,99 @@ fun SettingsScreen(canOpenArticles: Boolean, onGrantOpenArticles: () -> Unit) {
             }
 
             AddRssSection(onAdd = { src -> custom = custom + src; Prefs.customSources = custom }, existing = custom)
+
+            Section(stringResource(R.string.appearance_title), stringResource(R.string.appearance_sub)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "system" to stringResource(R.string.theme_system),
+                        "light" to stringResource(R.string.theme_light),
+                        "dark" to stringResource(R.string.theme_dark),
+                    ).forEach { (mode, label) -> Chip(label, themeMode == mode) { onThemeMode(mode) } }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    SettingSwitch(stringResource(R.string.dynamic_colors), dynamicColors, onDynamicColors)
+                }
+            }
+
+            Section(stringResource(R.string.widget_title), stringResource(R.string.widget_sub)) {
+                Text(stringResource(R.string.widget_pages), fontSize = 13.sp, color = cs.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(4, 8, 12).forEach { n ->
+                        Chip(n.toString(), widgetItems == n) { widgetItems = n; Prefs.widgetItems = n }
+                    }
+                }
+                SettingSwitch(stringResource(R.string.widget_images), widgetImages) {
+                    widgetImages = it; Prefs.widgetImages = it
+                }
+                Text(stringResource(R.string.widget_bg), fontSize = 13.sp, color = cs.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "auto" to stringResource(R.string.bg_auto),
+                        "day" to stringResource(R.string.bg_day),
+                        "night" to stringResource(R.string.bg_night),
+                    ).forEach { (mode, label) -> Chip(label, widgetBgMode == mode) { widgetBgMode = mode; Prefs.widgetBgMode = mode } }
+                }
+                Text(stringResource(R.string.widget_restart_hint), fontSize = 12.sp, color = cs.onSurfaceVariant)
+            }
+
+            Section(stringResource(R.string.muted_title), stringResource(R.string.muted_sub)) {
+                if (muted.isEmpty()) {
+                    Text(stringResource(R.string.muted_empty), fontSize = 13.sp, color = cs.onSurfaceVariant)
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        muted.sorted().forEach { w ->
+                            Chip("$w ×", true) {
+                                val next = muted - w
+                                muted = next; Prefs.mutedWords = next
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = mutedInput,
+                    onValueChange = { mutedInput = it },
+                    label = { Text(stringResource(R.string.muted_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    enabled = mutedInput.isNotBlank(),
+                    onClick = {
+                        val added = mutedInput.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+                        if (added.isNotEmpty()) {
+                            val next = (muted + added).toSet()
+                            muted = next; Prefs.mutedWords = next; mutedInput = ""
+                        }
+                    },
+                ) { Text(stringResource(R.string.save)) }
+            }
+
+            Section(stringResource(R.string.limit_title), stringResource(R.string.limit_sub)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(20, 50, 100).forEach { n ->
+                        Chip(n.toString(), feedLimit == n) { feedLimit = n; Prefs.feedLimit = n }
+                    }
+                }
+            }
+
+            Section(stringResource(R.string.cache_title), stringResource(R.string.cache_sub)) {
+                Button(
+                    enabled = !cacheBusy,
+                    onClick = {
+                        cacheBusy = true; cacheMsg = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                ImageLoader.clear()
+                                FeedRepository.clearCaches()
+                                NewsWidget.clearDiskCache(ctx)
+                            }
+                            cacheBusy = false
+                            cacheMsg = ctx.getString(R.string.cache_done)
+                        }
+                    },
+                ) { Text(if (cacheBusy) stringResource(R.string.loading) else stringResource(R.string.cache_btn)) }
+                cacheMsg?.let { Text(it, fontSize = 13.sp, color = cs.tertiary) }
+            }
 
             Section(stringResource(R.string.lawn_title)) {
                 Text(
