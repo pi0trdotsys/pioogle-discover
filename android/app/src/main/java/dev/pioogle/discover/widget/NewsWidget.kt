@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -75,11 +76,25 @@ class NewsWidget : GlanceAppWidget() {
         private const val DISK_TTL_MS = 30 * 60 * 1000L
         private const val FEED_CACHE_FILE = "pioogle_feed_cache.json"
         private const val ITEMS = 30
+
+        /**
+         * Liczba stron karuzeli. Glance tlumaczy LazyColumn na RemoteCollectionItems, czyli
+         * WSZYSTKIE strony trafiaja do jednej paczki RemoteViews – dlatego liczbe stron
+         * (i rozdzielczosc miniatur) trzymamy w ryzach, zeby nie przekroczyc limitu transakcji.
+         */
+        private const val CAROUSEL_ITEMS = 8
+
+        /** Szerokosc miniatury w karuzeli. Wystarczy do czytelnego naglowka, a oszczedza pamiec. */
+        private const val THUMB_WIDTH = 320
+
         const val REFRESH_WORK_NAME = "pioogle_widget_refresh"
 
-        /** Periodicny refresh widżetu (min. 15 min wg wymagań systemu). */
-        fun widgetRefreshRequest(): PeriodicWorkRequest =
-            PeriodicWorkRequest.Builder(WidgetRefreshWorker::class.java, java.time.Duration.ofMinutes(15)).build()
+        /** Tag logow diagnostycznych widzetu (adb logcat -s PioogleWidget). */
+        const val LOG_TAG = "PioogleWidget"
+
+        /** Periodicny refresh widżetu (min. wg ustawienia; min. 15 min wg wymagań systemu). */
+        fun widgetRefreshRequest(intervalMin: Int = 15): PeriodicWorkRequest =
+            PeriodicWorkRequest.Builder(WidgetRefreshWorker::class.java, java.time.Duration.ofMinutes(intervalMin.coerceAtLeast(15).toLong())).build()
 
         private var cachedRows: List<Row2>? = null
         private var cachedAt = 0L
@@ -158,14 +173,13 @@ class NewsWidget : GlanceAppWidget() {
         val rows: List<Row2> = if (usable) cached!!
         else runCatching { withContext(Dispatchers.IO) {
             val fromDisk = loadDisk(context, Prefs.revision, DISK_TTL_MS)
-            if (fromDisk != null) fromDisk.map { c -> Row2(c, c.imageUrl?.let { ImageLoader.load(it, 480) }) }
-            else {
-                val cards = runCatching { FeedRepository.load(ITEMS) }.getOrDefault(emptyList())
-                // Miniatury pobieramy rownolegle; male (160 px), bo RemoteViews ma limit pamieci.
-                coroutineScope {
-                    cards.map { c -> async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, 480) }) } }.awaitAll()
-                }
-            }
+            val cards = fromDisk ?: runCatching { FeedRepository.load(ITEMS) }.getOrDefault(emptyList())
+            // Miniatury pobieramy rownolegle i tylko dla stron karuzeli – male, bo RemoteViews ma limit pamieci.
+            coroutineScope {
+                cards.take(CAROUSEL_ITEMS).map { c ->
+                    async { Row2(c, c.imageUrl?.let { ImageLoader.load(it, THUMB_WIDTH) }) }
+                }.awaitAll()
+            } + cards.drop(CAROUSEL_ITEMS).map { Row2(it, null) }
         } }.getOrDefault(emptyList()).let { fresh ->
             // Gdy sieci brak, zostaw to, co juz pokazywalismy.
             if (fresh.isEmpty()) (cached ?: fresh) else fresh.also {
@@ -175,12 +189,25 @@ class NewsWidget : GlanceAppWidget() {
                 saveDisk(context, Prefs.revision, it.map { r -> r.card })
             }
         }
-        provideContent { GlanceTheme { Content(rows, DayThemeEngine.today()) } }
+        val theme = runCatching { DayThemeEngine.today() }.getOrDefault(DayTheme(id = "auto", label = ""))
+        provideContent { GlanceTheme { Content(rows, theme) } }
+    }
+
+    /**
+     * Gdy kompozycja się wysypie, Glance i tak pokaże swój ekran błędu
+     * („Nie można wyświetlić zawartości"), ale dzięki temu override'owi dokładna przyczyna
+     * trafi do logcat pod tagiem [LOG_TAG] – bez tego trzeba by szukać jej po tagu GlanceAppWidget.
+     */
+    override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
+        Log.e(LOG_TAG, "Render widzeta nie powiodl sie", throwable)
+        super.onCompositionError(context, glanceId, appWidgetId, throwable)
     }
 
     @Composable
     private fun Content(rows: List<Row2>, theme: DayTheme) {
-        val bgProvider = runCatching { BitmapImageProvider(DayThemeEngine.renderBackground(theme, 1080)) }.getOrNull() ?: ImageProvider(R.drawable.widget_bg)
+        // 720 px wystarcza (to gradient + poswiata), a trzyma calkowity rozmiar paczki RemoteViews
+        // bezpiecznie ponizej limitu transakcji binder.
+        val bgProvider = runCatching { BitmapImageProvider(DayThemeEngine.renderBackground(theme, 720)) }.getOrNull() ?: ImageProvider(R.drawable.widget_bg)
         Column(
             GlanceModifier.fillMaxSize().background(bgProvider).padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
@@ -222,7 +249,7 @@ class NewsWidget : GlanceAppWidget() {
             } else {
                 LazyColumn {
                     items(rows) { r ->
-                        CarouselPage(r)
+                        CarouselPage(r, theme)
                     }
                 }
             }
@@ -230,32 +257,42 @@ class NewsWidget : GlanceAppWidget() {
     }
 }
 
-/** Strona "karuzeli": pełnoekranowa karta artykułu (obraz + tekst), gestem scroll (fling) przechodzimy do następnej. */
+/**
+ * Strona "karuzeli": pełnoekranowa karta artykułu (obraz + tekst), gestem scroll (fling)
+ * przechodzimy do następnej.
+ *
+ * UWAGA: tekst leży ZAWSZE na jednolitym tle karty (`theme.colors.card`), a obraz jest
+ * w osobnym pasku na górze – dzięki temu tytuł nigdy nie zlewa się z obrazkiem.
+ * Świadomie NIE używamy bitmapy jako tła karty: Glance tłumaczy elementy `LazyColumn` na
+ * osobne `RemoteViews` i dodatkowa bitmapa na stronę potrafiła przekroczyć limit transakcji
+ * (objawiało się to komunikatem Glance „Nie można wyświetlić zawartości").
+ */
 @Composable
-private fun CarouselPage(r: Row2) {
-    Column(
-        GlanceModifier.fillMaxWidth().background(
-            r.thumb?.let { BitmapImageProvider(it) } ?: ImageProvider(R.drawable.widget_bg),
-        ).clickable(actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.card.url)))).padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
+private fun CarouselPage(r: Row2, theme: DayTheme) {
+    val c = theme.colors
+    val open = runCatching {
+        actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.card.url)))
+    }.getOrNull()
+    var cardMod = GlanceModifier
+        .fillMaxWidth()
+        .background(ColorProvider(Color(c.card)))
+        .padding(horizontal = 12.dp, vertical = 10.dp)
+    if (open != null) cardMod = cardMod.clickable(open)
+    Column(cardMod) {
         r.thumb?.let { thumb ->
-            Box(
-                modifier = GlanceModifier.fillMaxWidth().height(140.dp).background(Color(0xB3000000)),
-            ) {
-                Image(
-                    provider = ImageProvider(thumb),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = GlanceModifier.fillMaxWidth().height(140.dp),
-                )
-            }
+            Image(
+                provider = ImageProvider(thumb),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = GlanceModifier.fillMaxWidth().height(120.dp),
+            )
             Spacer(GlanceModifier.height(8.dp))
         }
-        Text(r.card.source.uppercase(), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 10.sp, fontWeight = FontWeight.Medium))
-        Text(r.card.title, maxLines = 3, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp))
+        Text(r.card.source.uppercase(), style = TextStyle(color = ColorProvider(Color(c.accent)), fontSize = 10.sp, fontWeight = FontWeight.Medium))
+        Text(r.card.title, maxLines = 3, style = TextStyle(color = ColorProvider(Color(c.text)), fontSize = 14.sp))
         if (r.card.reason != null) {
             Spacer(GlanceModifier.height(4.dp))
-            Text(r.card.reason!!, maxLines = 2, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
+            Text(r.card.reason!!, maxLines = 2, style = TextStyle(color = ColorProvider(Color(c.muted)), fontSize = 11.sp))
         }
     }
 }
