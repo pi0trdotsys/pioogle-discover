@@ -26,10 +26,16 @@ object Prefs {
     )
 
     private var sp: SharedPreferences? = null
+    @Volatile private var app: Context? = null
 
     fun init(context: Context) {
-        if (sp == null) sp = context.applicationContext.getSharedPreferences("pioogle", Context.MODE_PRIVATE)
+        val ctx = context.applicationContext
+        app = ctx
+        if (sp == null) sp = ctx.getSharedPreferences("pioogle", Context.MODE_PRIVATE)
     }
+
+    /** Kontekst aplikacji – potrzebny m.in. do zasobow z fallbackiem zrodel. Dostepny po [init]. */
+    val appContext: Context? get() = app
 
     private fun prefs() = checkNotNull(sp) { "Prefs.init() nie zostalo wywolane" }
 

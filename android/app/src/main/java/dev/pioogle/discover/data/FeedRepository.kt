@@ -42,11 +42,23 @@ internal fun httpGet(url: String, timeoutMs: Int = 8000, block: (java.io.InputSt
 object SourcesRepository {
     @Volatile private var cached: List<SourceInfo>? = null
     @Volatile private var cachedAt = 0L
+    /** Czy `cached` pochodzi z API (okno 1 h) czy z pliku w APK (odstap 60 s, zeby wrocic do sieci). */
+    @Volatile private var fromApi = false
 
-    /** Zrodla z Edge API (cache 1 h). Rzuca wyjatek, gdy brak sieci i brak cache. */
+    private const val API_TTL_MS = 3_600_000L
+    private const val FALLBACK_TTL_MS = 60_000L
+
+    /**
+     * Zrodla z Edge API (cache 1 h).
+     *
+     * Gdy nie ma sieci i nie ma cache z API, zwraca liste z `assets/sources_fallback.json`
+     * (generowana z migracji D1 przy buildzie). Dzieki temu panel ustawien i widza zrodel
+     * dzialaja w trybie samolotowym, a nie sa puste.
+     */
     fun remote(force: Boolean = false): List<SourceInfo> {
         val c = cached
-        if (!force && c != null && System.currentTimeMillis() - cachedAt < 3_600_000) return c
+        val now = System.currentTimeMillis()
+        if (!force && c != null && now - cachedAt < (if (fromApi) API_TTL_MS else FALLBACK_TTL_MS)) return c
         return try {
             var text = ""
             httpGet("${BuildConfig.API_BASE}/v1/sources") { text = it.bufferedReader().readText() }
@@ -56,11 +68,35 @@ object SourcesRepository {
                 SourceInfo(o.getString("id"), o.getString("name"), o.optString("defaultTopic", "other"), o.optString("lang", "pl"), false)
             }
             cached = list
-            cachedAt = System.currentTimeMillis()
+            cachedAt = now
+            fromApi = true
             list
         } catch (e: Exception) {
-            c ?: throw e
+            if (c != null) {
+                // Nie udalo sie odswiezyc – trzymamy to, co juz mamy. Fallback z pliku
+                // odswiezamy co minute, zeby powrot sieci byl widoczny od razu.
+                if (!fromApi) cachedAt = now
+                return c
+            }
+            val fallback = bundled() ?: throw e
+            cached = fallback
+            cachedAt = now
+            fromApi = false
+            fallback
         }
+    }
+
+    /** Lista zrodel wklejona w APK – zrodlo prawdy to migracje D1. Zwraca null, gdy brak pliku. */
+    private fun bundled(): List<SourceInfo>? {
+        val ctx = Prefs.appContext ?: return null
+        return runCatching {
+            val text = ctx.assets.open("sources_fallback.json").bufferedReader().use { it.readText() }
+            val arr = JSONObject(text).getJSONArray("sources")
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                SourceInfo(o.getString("id"), o.getString("name"), o.optString("defaultTopic", "other"), o.optString("lang", "pl"), false)
+            }
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     fun custom(): List<SourceInfo> =
@@ -70,6 +106,7 @@ object SourcesRepository {
     fun clear() {
         cached = null
         cachedAt = 0L
+        fromApi = false
     }
 }
 

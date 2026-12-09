@@ -1,13 +1,21 @@
 import { dueSources, markFailure, markSuccess, pruneOld, saveArticles, updateArticleImage, type Env } from "./db.ts";
 import { fetchArticleImage, fetchFeed, nextFetchDelayMs } from "./fetchFeed.ts";
 
-/** Limity pojedynczego uruchomienia crona (Workers ograniczają liczbę podzapytań na wywołanie). */
-export const MAX_SOURCES_PER_RUN = 20;
+/**
+ * Limity pojedynczego uruchomienia crona.
+ *
+ * Plan Workers free daje 50 podzapytań na wywołanie, więc trzymamy się budżetu:
+ * 25 pobrania feedu + 15 pobrania stron artykułów (obrazki) = 40, z zapasem na
+ * zapisy do D1. Przy 81 źródłach pełny cykl zajmuje ~1 h (co 4. uruchomienie).
+ */
+export const MAX_SOURCES_PER_RUN = 25;
 export const CONCURRENCY = 5;
 export const REFRESH_INTERVAL_MS = 15 * 60_000;
 export const RETENTION_MS = 7 * 24 * 3_600_000;
 /** Maks. obrazów do wzbogacenia na jedno źródło na cykl ingest. */
-export const MAX_IMAGES_PER_SOURCE = 5;
+export const MAX_IMAGES_PER_SOURCE = 2;
+/** Globalny budżet obrazów na CAŁE uruchomienie crona (dzieli się między źródła). */
+export const MAX_IMAGES_PER_RUN = 15;
 
 export interface IngestReport {
   checked: number;
@@ -21,6 +29,15 @@ export async function runIngest(env: Env, now: number, fetchImpl: typeof fetch =
   const report: IngestReport = { checked: due.length, inserted: 0, notModified: 0, failed: [] };
 
   const queue = [...due];
+  // Globalny budżet obrazów na to uruchomienie. `claimImages` odejmuje synchronicznie,
+  // więc kolejki workerów nie zdążą wydać tego samego limitu dwa razy.
+  let imageBudget = MAX_IMAGES_PER_RUN;
+  const claimImages = (wanted: number): number => {
+    const take = Math.max(0, Math.min(wanted, imageBudget));
+    imageBudget -= take;
+    return take;
+  };
+
   const worker = async () => {
     for (let s = queue.shift(); s; s = queue.shift()) {
       const res = await fetchFeed(s, { fetchImpl, now, etag: s.etag, lastModified: s.lastModified });
@@ -28,11 +45,24 @@ export async function runIngest(env: Env, now: number, fetchImpl: typeof fetch =
         // Nie wstawiamy tego, co pruneOld i tak zaraz usunie (feedy potrafią zawierać stare wpisy).
         const fresh = res.articles.filter((x) => x.publishedAt >= now - RETENTION_MS);
         // Artykuły bez obrazka pobieramy stronę i uzupełniamy og:image/twitter:image.
-        const enriched = await Promise.all(fresh.map(async (a) => (a.imageUrl ? a : { ...a, imageUrl: await fetchArticleImage(a.url, fetchImpl) })));
+        // Bez limitu byłoby to jedno podzapytanie na artykuł – przy 25 źródłach w cronie
+        // łatwo wypadło by poza budżet 50 podzapytań planu free, więc pobieramy najwyżej
+        // `MAX_IMAGES_PER_SOURCE` na źródło i tyle, ile zostało w globalnym budżecie.
+        // Reszta trafia do bazy bez obrazka – pojawi się przy kolejnym pobraniu strony.
+        const imageSlots = claimImages(Math.min(MAX_IMAGES_PER_SOURCE, fresh.filter((a) => !a.imageUrl).length));
+        const candidates = fresh.filter((a) => !a.imageUrl).slice(0, imageSlots);
+        const candidateIds = new Set(candidates.map((a) => a.id));
+        const enriched = await Promise.all(
+          fresh.map(async (a) => (candidateIds.has(a.id) ? { ...a, imageUrl: await fetchArticleImage(a.url, fetchImpl) } : a)),
+        );
         report.inserted += await saveArticles(env.DB, enriched, now);
+        // `saveArticles` to INSERT OR IGNORE, więc artykuł, który był już w bazie, dostaje
+        // obrazek dopiero tutaj. Liczymy po identyfikatorach kandydatów, a nie po pozycji
+        // w tablicy – inaczej artykuł z obrazkiem z feedu na początku listy zasłaniałby
+        // wzbogacone wpisy dalej i ich obrazek nigdy nie trafiłby do bazy.
         let enrichedCount = 0;
-        for (const a of enriched.slice(0, MAX_IMAGES_PER_SOURCE)) {
-          if (a.imageUrl && fresh.find((f) => f.id === a.id)?.imageUrl === undefined) {
+        for (const a of enriched) {
+          if (candidateIds.has(a.id) && a.imageUrl) {
             await updateArticleImage(env.DB, a.id, a.imageUrl);
             enrichedCount++;
           }

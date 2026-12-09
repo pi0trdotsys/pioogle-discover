@@ -11,8 +11,8 @@ android {
         applicationId = "dev.pioogle.discover"
         minSdk = 26
         targetSdk = 34
-        versionCode = 23
-        versionName = "0.15.0"
+        versionCode = 24
+        versionName = "0.16.0"
         // Adres Edge API (workers/api). Lokalnie: -PpioogleApi=http://10.0.2.2:8787
         val api = (project.findProperty("pioogleApi") as String?) ?: "https://pioogle-api.pioogle.workers.dev"
         buildConfigField("String", "API_BASE", "\"$api\"")
@@ -41,3 +41,130 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.7.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }
+
+/**
+ * Lista zrodel z migracji D1 -> `src/main/assets/sources_fallback.json`.
+ *
+ * Aplikacja bez sieci nie ma skad wziac listy serwisow (a bez niej panel ustawien
+ * i filtr zrodel sa puste), wiec pakujemy ja w APK. Zrodlo prawdy to migracje
+ * `workers/api/migrations` (pliki `.sql`) – dzieki temu plik w APK zawsze zgadza sie z API,
+ * a nowe zrodlo dodane w migracji trafia do fallbacku przy najblizszym buildzie.
+ *
+ * Zadanie czyta INSERT-y i usuwa to, co kasuja DELETE-y (migracje maja historyczne
+ * kasowania zrodel), a wynik sortuje po nazwie – tak jak `/v1/sources`.
+ */
+val generateSourcesFallback by tasks.registering {
+    group = "build"
+    description = "Generuje assets/sources_fallback.json z migracji D1."
+
+    val migrationsDir = layout.projectDirectory.dir("../../workers/api/migrations")
+    val outFile = layout.projectDirectory.file("src/main/assets/sources_fallback.json")
+    inputs.dir(migrationsDir)
+    outputs.file(outFile)
+
+    doLast {
+        val sql = Regex("""--[^\n]*""")
+        // Po odcieciu komentarzy sklejamy caly plik i dzielimy na zdania po `;`
+        // (poza cudzyslowami) – dzieki temu INSERT-y wielowierszowe dzialaja tez,
+        // gdy ktos je kiedys przelamie.
+        fun statements(text: String): List<String> {
+            val clean = sql.replace(text, "")
+            val out = mutableListOf<String>()
+            val sb = StringBuilder()
+            var inStr = false
+            for (ch in clean) {
+                when {
+                    ch == '\'' -> { inStr = !inStr; sb.append(ch) }
+                    ch == ';' && !inStr -> { out += sb.toString(); sb.setLength(0) }
+                    else -> sb.append(ch)
+                }
+            }
+            if (sb.isNotBlank()) out += sb.toString()
+            return out.map { it.replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }
+        }
+
+        fun unquote(s: String) = s.trim().removePrefix("'").removeSuffix("'").replace("''", "'")
+        fun splitTopLevel(inner: String): List<String> {
+            val out = mutableListOf<String>()
+            val sb = StringBuilder()
+            var inStr = false
+            for (ch in inner) {
+                when {
+                    ch == '\'' -> { inStr = !inStr; sb.append(ch) }
+                    ch == ',' && !inStr -> { out += sb.toString(); sb.setLength(0) }
+                    else -> sb.append(ch)
+                }
+            }
+            if (sb.isNotBlank()) out += sb.toString()
+            return out.map { it.trim() }.filter { it.isNotEmpty() }
+        }
+
+        // Kolejnosc: id -> (name, topic, lang). INSERT OR IGNORE = pierwszy zapis wygrywa.
+        val byId = linkedMapOf<String, Triple<String, String, String>>()
+        var deletes = 0
+
+        for (file in migrationsDir.asFile.listFiles { f -> f.extension == "sql" }?.sortedBy { it.name } ?: emptyList()) {
+            for (stmt in statements(file.readText(Charsets.UTF_8))) {
+                val insert = Regex(
+                    """^INSERT OR IGNORE INTO\s+sources\s*\(([^)]*)\)\s*VALUES\s*(.+)$""",
+                    RegexOption.IGNORE_CASE,
+                ).find(stmt)
+                if (insert != null) {
+                    val cols = splitTopLevel(insert.groupValues[1]).map { it.lowercase() }
+                    val iId = cols.indexOf("id"); val iName = cols.indexOf("name")
+                    val iTopic = cols.indexOf("default_topic"); val iLang = cols.indexOf("lang")
+                    require(iId >= 0 && iName >= 0 && iTopic >= 0 && iLang >= 0) {
+                        "${file.name}: nieznana kolumna w INSERT sources: $cols"
+                    }
+                    val tupleRe = Regex("""\(([^()]*)\)""")
+                    for (t in tupleRe.findAll(insert.groupValues[2])) {
+                        val v = splitTopLevel(t.groupValues[1]).map { unquote(it) }
+                        // INSERT OR IGNORE: pierwszy wpis wygrywa (tak jak w bazie).
+                        byId.putIfAbsent(v[iId], Triple(v[iName], v[iTopic], v[iLang]))
+                    }
+                    continue
+                }
+                val del = Regex("""^DELETE\s+FROM\s+sources\s+WHERE\s+id\s+IN\s*\(([^)]*)\)\s*$""", RegexOption.IGNORE_CASE)
+                    .find(stmt)
+                if (del != null) {
+                    splitTopLevel(del.groupValues[1]).map { unquote(it) }.forEach { byId.remove(it) }
+                    deletes++
+                }
+            }
+        }
+
+        require(byId.isNotEmpty()) { "Nie znaleziono zadnego zrodla w migracjach $migrationsDir" }
+
+        fun esc(s: String) = buildString {
+            for (ch in s) when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (ch < ' ') append("\\u%04x".format(ch.code)) else append(ch)
+            }
+        }
+        val json = buildString {
+            append("{\n  \"sources\": [\n")
+            byId.entries
+                .sortedBy { it.value.first }
+                .forEachIndexed { i, (id, t) ->
+                    append("    {\"id\":\"").append(esc(id))
+                    append("\",\"name\":\"").append(esc(t.first))
+                    append("\",\"defaultTopic\":\"").append(esc(t.second))
+                    append("\",\"lang\":\"").append(esc(t.third)).append("\"}")
+                    if (i < byId.size - 1) append(',')
+                    append('\n')
+                }
+            append("  ]\n}\n")
+        }
+        outFile.asFile.parentFile.mkdirs()
+        outFile.asFile.writeText(json, Charsets.UTF_8)
+        logger.lifecycle("sources_fallback.json: ${byId.size} zrodel (${deletes} usuniec) -> ${outFile.asFile}")
+    }
+}
+
+// Fallback musi istniec PRZED scaleniem zasobow, inaczej APK dostalby stara liste.
+tasks.matching { it.name == "preBuild" || (it.name.startsWith("merge") && it.name.endsWith("Assets")) }
+    .configureEach { dependsOn(generateSourcesFallback) }

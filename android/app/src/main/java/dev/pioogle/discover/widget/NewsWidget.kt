@@ -244,11 +244,25 @@ class NewsWidget : GlanceAppWidget() {
                 FeedRepository.invalidate()
             }
             val fromDisk = if (force) null else loadDisk(context, Prefs.revision, DISK_TTL_MS)
-            val all = fromDisk ?: runCatching { FeedRepository.load(fetchLimit) }.getOrDefault(emptyList())
+            var networkFailed = false
+            var all = fromDisk ?: runCatching { FeedRepository.load(fetchLimit) }
+                .onFailure { networkFailed = true }
+                .getOrDefault(emptyList())
+            // Cache dyskowy wygasl, a sieci brak (tryb samolotowy / slaby zasieg):
+            // pokazujemy mimo to to, co juz pobralismy. Wolimy troche stary feed
+            // niz pusty widzet, a przy powrocie sieci i tak pobierzemy swieze dane.
+            var usedStale = false
+            if (all.isEmpty() && networkFailed) {
+                all = readFromDisk(context, Prefs.revision, ttlMs = Long.MAX_VALUE).orEmpty()
+                usedStale = all.isNotEmpty()
+                if (usedStale) Log.i(LOG_TAG, "Brak sieci – pokazuje przestarzaly cache dyskowy (${all.size} kart)")
+            }
             feedHadContent = all.isNotEmpty()
             // Do dysku zapisujemy PELNY, nieprzefiltrowany feed – filtry (ukryj przeczytane)
             // zmieniaja sie bez zapisu, a widzet renderuje tylko `widgetItems` stron.
-            if (fromDisk == null && all.isNotEmpty()) saveDisk(context, Prefs.revision, all)
+            // Stary cache zapisywany JEST (z oryginalnym `fetchedAt`), zeby kolejny render
+            // nie udawal swiezosci – ale tez nie odmawial odswiezenia, gdy siec wroci.
+            if (fromDisk == null && all.isNotEmpty() && !usedStale) saveDisk(context, Prefs.revision, all)
             val cards = all.filter { it.url !in readSet }.take(Prefs.widgetItems)
             val withImages = Prefs.widgetImages
             // Miniatury pobieramy rownolegle; male, bo cala paczka RemoteViews ma limit pamieci.
