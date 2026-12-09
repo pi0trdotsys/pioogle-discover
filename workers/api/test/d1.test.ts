@@ -1,0 +1,444 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { handle } from "../src/api.ts";
+import {
+  listSources,
+  dueSources,
+  saveArticles,
+  markSuccess,
+  markFailure,
+  updateArticleImage,
+  pruneOld,
+  queryArticles,
+  stats,
+  type Env,
+} from "../src/db.ts";
+import { MAX_SOURCES_PER_RUN, MAX_IMAGES_PER_RUN, REFRESH_INTERVAL_MS } from "../src/ingest.ts";
+import { nextFetchDelayMs } from "../src/fetchFeed.ts";
+import type { Article } from "@pioogle/core";
+
+const NOW = Date.parse("2026-12-08T12:00:00Z");
+const H = 3_600_000;
+
+/**
+ * Fałszywe D1 na prawdziwym SQLite (`node:sqlite`, wbudowany w Node 24).
+ * Wykonuje PRAWDZIWY SQL z `db.ts` na PRAWDZIWYM schemacie z migracji
+ * `0001_init.sql` — więc CHECK-e, bound parameters, ORDER BY i LIMIT
+ * są testowane naprawdę, a nie na mocku, który udaje, że działa.
+ * Bez wranglera i bez sieci: `npm test` w `workers/api` wystarczy.
+ */
+type Row = Record<string, unknown>;
+
+class FakeStmt {
+  readonly #db: DatabaseSync;
+  readonly #sql: string;
+  readonly #params: unknown[];
+
+  constructor(db: DatabaseSync, sql: string, params: unknown[] = []) {
+    this.#db = db;
+    this.#sql = sql;
+    this.#params = params;
+  }
+
+  bind(...params: unknown[]): FakeStmt {
+    return new FakeStmt(this.#db, this.#sql, params);
+  }
+
+  all<T = Row>(): { results: T[] } {
+    const rows = this.#db
+      .prepare(this.#sql)
+      .all(...this.#params)
+      .map((r) => ({ ...(r as Row) }));
+    return { results: rows as T[] };
+  }
+
+  first<T = Row>(): T | null {
+    return this.all<T>().results[0] ?? null;
+  }
+
+  run(): { meta: { changes: number } } {
+    const res = this.#db.prepare(this.#sql).run(...this.#params);
+    return { meta: { changes: res.changes } };
+  }
+}
+
+class FakeD1 {
+  readonly db = new DatabaseSync(":memory:");
+
+  constructor() {
+    this.db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  }
+
+  prepare(sql: string): FakeStmt {
+    return new FakeStmt(this.db, sql);
+  }
+
+  async batch(stmts: FakeStmt[]): Promise<{ meta: { changes: number } }[]> {
+    return stmts.map((s) => s.run());
+  }
+}
+
+function fakeEnv(): { env: Env; d1: FakeD1 } {
+  const d1 = new FakeD1();
+  return { env: { DB: d1 as unknown as D1Database, ALLOWED_ORIGIN: "*" }, d1 };
+}
+
+interface SeedSource {
+  id: string;
+  name?: string;
+  feedUrl?: string;
+  topic?: string;
+  weight?: number;
+  lang?: string;
+  nextFetchAt?: number;
+}
+
+function seedSource(d1: FakeD1, s: SeedSource): void {
+  d1.db
+    .prepare(
+      "INSERT INTO sources (id, name, feed_url, default_topic, weight, lang, next_fetch_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    )
+    .run(s.id, s.name ?? s.id, s.feedUrl ?? `https://${s.id}.test/rss`, s.topic ?? "tech", s.weight ?? 1, s.lang ?? "pl", s.nextFetchAt ?? 0);
+}
+
+function sourceRow(d1: FakeD1, id: string): Row {
+  return d1.db.prepare("SELECT * FROM sources WHERE id = ?1").get(id) as Row;
+}
+
+function article(id: string, over: Partial<Article> = {}): Article {
+  return {
+    id,
+    sourceId: "spidersweb",
+    title: `Tytuł ${id}`,
+    url: `https://x.pl/${id}`,
+    summary: "",
+    publishedAt: NOW - H,
+    topic: "tech",
+    ...over,
+  };
+}
+
+async function seeded(): Promise<{ env: Env; d1: FakeD1 }> {
+  const { env, d1 } = fakeEnv();
+  seedSource(d1, { id: "spidersweb", name: "Spider's Web", lang: "pl", topic: "tech", weight: 1 });
+  seedSource(d1, { id: "verge", name: "The Verge", feedUrl: "https://www.theverge.com/rss/index.xml", lang: "en", topic: "tech", weight: 0.9 });
+  seedSource(d1, { id: "nasa", name: "NASA", feedUrl: "https://www.nasa.gov/feed/", lang: "en", topic: "science", weight: 1.1 });
+  // Tytuły celowo różne: buildFeed klastruje wpisy o podobnych tytułach,
+  // więc "Tytuł a1" / "Tytuł a2" zlałyby się w jeden klaster.
+  const inserted = await saveArticles(env.DB, [
+    article("a1", { title: "Nowy procesor graficzny w testach", publishedAt: NOW - 10 * 60_000 }),
+    article("a2", { title: "Sonda kosmiczna bada księżyce Jowisza", sourceId: "verge", publishedAt: NOW - 2 * H, topic: "tech" }),
+    article("a3", { title: "Przeglądarka internetowa z nowym silnikiem", sourceId: "nasa", publishedAt: NOW - 3 * H, topic: "science" }),
+    article("a4", { title: "Turniej szachowy w Warszawie", publishedAt: NOW - 50 * H, topic: "tech" }),
+  ], NOW);
+  assert.equal(inserted, 4);
+  return { env, d1 };
+}
+
+const q = (since: number, over: Record<string, unknown> = {}) => ({
+  since,
+  limit: 100,
+  topic: null,
+  lang: null,
+  sources: [],
+  ...over,
+});
+
+// ---------------------------------------------------------------------------
+// db.ts: odczyty
+// ---------------------------------------------------------------------------
+
+test("d1 listSources: zwraca źródła posortowane po nazwie", async () => {
+  const { env } = await seeded();
+  const sources = await listSources(env.DB);
+  assert.deepEqual(
+    sources.map((s) => s.id),
+    ["nasa", "spidersweb", "verge"],
+  );
+  assert.equal(sources[0]!.name, "NASA");
+  assert.equal(sources[0]!.feedUrl, "https://www.nasa.gov/feed/");
+  assert.equal(sources[0]!.defaultTopic, "science");
+  assert.equal(sources[0]!.lang, "en");
+});
+
+test("d1 stats: liczy źródła i artykuły, lastFetchedAt to MAX", async () => {
+  const { env, d1 } = await seeded();
+  d1.db.prepare("UPDATE sources SET last_fetched_at = ?1 WHERE id = 'spidersweb'").run(NOW - H);
+  d1.db.prepare("UPDATE sources SET last_fetched_at = ?1 WHERE id = 'verge'").run(NOW - 2 * H);
+  assert.deepEqual(await stats(env.DB), { sources: 3, articles: 4, lastFetchedAt: NOW - H });
+});
+
+test("d1 stats: pusta baza to 0/0/null", async () => {
+  const { env } = fakeEnv();
+  assert.deepEqual(await stats(env.DB), { sources: 0, articles: 0, lastFetchedAt: null });
+});
+
+test("d1 saveArticles: wstawia i liczy, duplikat id/url to INSERT OR IGNORE", async () => {
+  const { env, d1 } = fakeEnv();
+  seedSource(d1, { id: "spidersweb" });
+  const a = article("a1");
+  assert.equal(await saveArticles(env.DB, [a], NOW), 1);
+  assert.equal(await saveArticles(env.DB, [a], NOW), 0, "ten sam artykuł drugi raz nie wstawia nic");
+  assert.equal(await saveArticles(env.DB, [article("a2", { url: a.url })], NOW), 0, "ten sam URL pod innym id też nie");
+  assert.equal(await saveArticles(env.DB, [article("a3")], NOW), 1);
+  assert.equal(await saveArticles(env.DB, [], NOW), 0, "pusta lista to 0 bez zapytania");
+  assert.equal((await stats(env.DB)).articles, 2);
+});
+
+test("d1 queryArticles: najnowsze pierwsze, limit i since", async () => {
+  const { env } = await seeded();
+  const all = await queryArticles(env.DB, q(0));
+  assert.deepEqual(
+    all.map((a) => a.id),
+    ["a1", "a2", "a3", "a4"],
+  );
+  assert.deepEqual(
+    (await queryArticles(env.DB, q(0, { limit: 2 }))).map((a) => a.id),
+    ["a1", "a2"],
+  );
+  assert.deepEqual(
+    (await queryArticles(env.DB, q(NOW - 90 * 60_000))).map((a) => a.id),
+    ["a1"],
+    "since jest ścisłe: published_at > since",
+  );
+});
+
+test("d1 queryArticles: filtr topic, lang i sources", async () => {
+  const { env } = await seeded();
+  assert.deepEqual(
+    (await queryArticles(env.DB, q(0, { topic: "science" }))).map((a) => a.id),
+    ["a3"],
+  );
+  assert.deepEqual(
+    (await queryArticles(env.DB, q(0, { lang: "pl" }))).map((a) => a.id),
+    ["a1", "a4"],
+    "lang pochodzi ze źródła, nie z artykułu",
+  );
+  assert.deepEqual(
+    (await queryArticles(env.DB, q(0, { lang: "en" }))).map((a) => a.id),
+    ["a2", "a3"],
+  );
+  assert.deepEqual(
+    (await queryArticles(env.DB, q(0, { sources: ["verge", "nasa"] }))).map((a) => a.id),
+    ["a2", "a3"],
+  );
+  assert.deepEqual(
+    (await queryArticles(env.DB, q(0, { topic: "tech", lang: "en", sources: ["verge"] }))).map((a) => a.id),
+    ["a2"],
+    "filtry łączą się przez AND",
+  );
+});
+
+test("d1 queryArticles: nieznane źródło i pusta lista źródeł", async () => {
+  const { env } = await seeded();
+  assert.deepEqual(await queryArticles(env.DB, q(0, { sources: ["nieistnieje"] })), []);
+  assert.equal((await queryArticles(env.DB, q(0, { sources: [] }))).length, 4, "pusta lista źródeł = brak filtra");
+});
+
+test("d1 queryArticles: wstrzyknięcie SQL jest bindowane, nie interpolowane", async () => {
+  const { env } = await seeded();
+  // Wartości trafiają do SQL tylko jako bound parameters (?1, ?2, ...),
+  // więc nawet jawnie wrogie stringi nie zmieniają znaczenia zapytania.
+  assert.deepEqual(await queryArticles(env.DB, q(0, { sources: ["x' OR '1'='1"] })), []);
+  assert.deepEqual(await queryArticles(env.DB, q(0, { topic: "tech' OR '1'='1" as never })), []);
+  assert.deepEqual(await queryArticles(env.DB, q(0, { sources: ["spidersweb'); DROP TABLE articles; --"] })), []);
+  assert.equal((await stats(env.DB)).articles, 4, "baza cała po próbach wstrzyknięcia");
+});
+
+// ---------------------------------------------------------------------------
+// db.ts: schemat i zapisy
+// ---------------------------------------------------------------------------
+
+test("d1 schema: CHECK wymusza https://, wagę 0..2 i lang pl/en", async () => {
+  const { d1 } = fakeEnv();
+  const insert = (id: string, feedUrl: string, weight: number, lang: string) =>
+    d1.db
+      .prepare("INSERT INTO sources (id, name, feed_url, default_topic, weight, lang) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+      .run(id, id, feedUrl, "tech", weight, lang);
+  assert.throws(() => insert("http1", "http://x.pl/rss", 1, "pl"), /CHECK constraint failed/, "tylko https://");
+  assert.throws(() => insert("w3", "https://x.pl/rss", 3, "pl"), /CHECK constraint failed/, "waga poza 0..2");
+  assert.throws(() => insert("de1", "https://x.pl/rss", 1, "de"), /CHECK constraint failed/, "lang tylko pl/en");
+  insert("ok1", "https://x.pl/rss", 1, "en");
+  assert.equal(sourceRow(d1, "ok1").feed_url, "https://x.pl/rss");
+});
+
+test("d1 dueSources: tylko zaległe, po next_fetch_at, z limitem MAX_SOURCES_PER_RUN", async () => {
+  const { env, d1 } = fakeEnv();
+  for (let i = 0; i < 30; i++) seedSource(d1, { id: `s${String(i).padStart(2, "0")}`, nextFetchAt: i });
+  seedSource(d1, { id: "przyszle", nextFetchAt: NOW + H });
+  const due = await dueSources(env.DB, NOW, MAX_SOURCES_PER_RUN);
+  assert.equal(due.length, MAX_SOURCES_PER_RUN, "limit ucina do 25, nawet gdy zaległych jest 30");
+  assert.deepEqual(
+    due.map((s) => s.id),
+    Array.from({ length: 25 }, (_, i) => `s${String(i).padStart(2, "0")}`),
+    "najstarsze next_fetch_at pierwsze",
+  );
+  assert.ok(!due.some((s) => s.id === "przyszle"));
+  assert.equal((await dueSources(env.DB, NOW, 2)).length, 2, "mniejszy limit też działa");
+});
+
+test("d1 budget: MAX_SOURCES_PER_RUN + MAX_IMAGES_PER_RUN mieści się w 50 podzapytań planu free", () => {
+  // 25 pobrań feedu + 15 pobrań stron artykułów = 40 < 50. Podniesienie
+  // któregokolwiek limitu bez zmiany drugiego psuje ten budżet.
+  assert.equal(MAX_SOURCES_PER_RUN, 25);
+  assert.equal(MAX_IMAGES_PER_RUN, 15);
+  assert.ok(MAX_SOURCES_PER_RUN + MAX_IMAGES_PER_RUN < 50);
+  assert.equal(MAX_SOURCES_PER_RUN + MAX_IMAGES_PER_RUN, 40);
+});
+
+test("d1 markSuccess: zeruje fail_count, ustawia next_fetch_at i walidatory; 304 zachowuje etag", async () => {
+  const { env, d1 } = fakeEnv();
+  seedSource(d1, { id: "spidersweb" });
+  d1.db.prepare("UPDATE sources SET etag = '\"stare\"', last_modified = 'stare', fail_count = 3 WHERE id = 'spidersweb'").run();
+  await markSuccess(env.DB, "spidersweb", { etag: '"nowe"', lastModified: "nowe" }, NOW, REFRESH_INTERVAL_MS);
+  let row = sourceRow(d1, "spidersweb");
+  assert.equal(row.fail_count, 0);
+  assert.equal(row.next_fetch_at, NOW + REFRESH_INTERVAL_MS);
+  assert.equal(row.etag, '"nowe"');
+  assert.equal(row.last_modified, "nowe");
+  assert.equal(row.last_fetched_at, NOW);
+  await markSuccess(env.DB, "spidersweb", null, NOW + H, REFRESH_INTERVAL_MS);
+  row = sourceRow(d1, "spidersweb");
+  assert.equal(row.etag, '"nowe"', "304 (null) nie nadpisuje walidatorów");
+  assert.equal(row.last_modified, "nowe");
+});
+
+test("d1 markFailure: ustawia fail_count i backoff, źródło znika z due do czasu", async () => {
+  const { env, d1 } = fakeEnv();
+  seedSource(d1, { id: "spidersweb" });
+  assert.equal(nextFetchDelayMs(1), 30 * 60_000, "backoff po 1. błędzie to 30 min");
+  await markFailure(env.DB, "spidersweb", NOW, 1, nextFetchDelayMs(1));
+  const row = sourceRow(d1, "spidersweb");
+  assert.equal(row.fail_count, 1);
+  assert.equal(row.last_fetched_at, NOW);
+  assert.equal(row.next_fetch_at, NOW + 30 * 60_000);
+  assert.deepEqual(await dueSources(env.DB, NOW, 10), [], "w backoffie źródło nie jest due");
+  assert.equal((await dueSources(env.DB, NOW + 31 * 60_000, 10)).length, 1, "po backoffie wraca do kolejki");
+});
+
+test("d1 updateArticleImage: aktualizuje tylko wskazany artykuł", async () => {
+  const { env } = await seeded();
+  await updateArticleImage(env.DB, "a1", "https://img.test/a1.jpg");
+  const rows = await queryArticles(env.DB, q(0, { sources: ["spidersweb"] }));
+  assert.equal(rows.find((a) => a.id === "a1")!.imageUrl, "https://img.test/a1.jpg");
+  assert.equal(rows.find((a) => a.id === "a4")!.imageUrl, undefined, "pozostałe bez zmian");
+});
+
+test("d1 pruneOld: usuwa starsze niż próg, nowsze zostają", async () => {
+  const { env } = await seeded();
+  await pruneOld(env.DB, NOW - 7 * 24 * H);
+  assert.deepEqual(
+    (await queryArticles(env.DB, q(0))).map((a) => a.id),
+    ["a1", "a2", "a3", "a4"],
+    "nic nie jest starsze niż 7 dni, więc nic nie znika",
+  );
+  const old = article("stary", { publishedAt: NOW - 8 * 24 * H });
+  assert.equal(await saveArticles(env.DB, [old], NOW), 1);
+  await pruneOld(env.DB, NOW - 7 * 24 * H);
+  assert.deepEqual(
+    (await queryArticles(env.DB, q(0))).map((a) => a.id),
+    ["a1", "a2", "a3", "a4"],
+    "tylko wpis starszy niż 7 dni znika",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// api.ts: handle() na prawdziwym D1
+// ---------------------------------------------------------------------------
+
+async function get(env: Env, path: string, method = "GET"): Promise<{ res: Response; body: Record<string, unknown> }> {
+  const res = await handle(new Request(`https://x${path}`, { method }), env, NOW);
+  const body = (await res.json()) as Record<string, unknown>;
+  return { res, body };
+}
+
+test("api handle /v1/health: ok, liczby i lastFetchedAt", async () => {
+  const { env, d1 } = await seeded();
+  d1.db.prepare("UPDATE sources SET last_fetched_at = ?1 WHERE id = 'spidersweb'").run(NOW - H);
+  const { res, body } = await get(env, "/v1/health");
+  assert.equal(res.status, 200);
+  assert.deepEqual(body, { ok: true, sources: 3, articles: 4, lastFetchedAt: NOW - H });
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  const empty = await get(fakeEnv().env, "/v1/health");
+  assert.deepEqual(empty.body, { ok: true, sources: 0, articles: 0, lastFetchedAt: null });
+});
+
+test("api handle /v1/sources: lista i cache 5 min", async () => {
+  const { env } = await seeded();
+  const { res, body } = await get(env, "/v1/sources");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "public, max-age=300");
+  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  const sources = body.sources as { id: string }[];
+  assert.deepEqual(
+    sources.map((s) => s.id),
+    ["nasa", "spidersweb", "verge"],
+  );
+});
+
+test("api handle /v1/articles: filtry z query string i przycięcie limitu", async () => {
+  const { env } = await seeded();
+  const all = await get(env, "/v1/articles");
+  assert.equal((all.body.articles as unknown[]).length, 3, "domyślne since 48 h ucina a4 (50 h)");
+  assert.equal(all.res.headers.get("cache-control"), "public, max-age=60");
+  const two = await get(env, "/v1/articles?limit=2");
+  assert.deepEqual(
+    (two.body.articles as { id: string }[]).map((a) => a.id),
+    ["a1", "a2"],
+  );
+  const one = await get(env, "/v1/articles?limit=0");
+  assert.equal((one.body.articles as unknown[]).length, 1, "limit poniżej 1 przycina do 1");
+  const pl = await get(env, "/v1/articles?lang=pl&topic=tech");
+  assert.deepEqual(
+    (pl.body.articles as { id: string }[]).map((a) => a.id),
+    ["a1"],
+  );
+});
+
+test("api handle /v1/articles: nieprawidłowe wartości query są ignorowane", async () => {
+  const { env } = await seeded();
+  const { res, body } = await get(env, "/v1/articles?topic=drop%20table&lang=de&limit=abc&since=nie-liczba");
+  assert.equal(res.status, 200);
+  assert.equal((body.articles as unknown[]).length, 3, "wartości domyślne: limit 100, since 48 h, bez filtra topic/lang");
+  const future = await get(env, `/v1/articles?since=${NOW + 10 ** 9}`);
+  assert.equal((future.body.articles as unknown[]).length, 0, "since z przyszłości przycina do teraz, więc nic nie jest nowsze");
+});
+
+test("api handle /v1/articles: próba wstrzyknięcia SQL w URL nie psuje bazy", async () => {
+  const { env } = await seeded();
+  const { res, body } = await get(env, "/v1/articles?sources=x%27%20OR%20%271%27%3D%271&topic=tech%27%3B--");
+  assert.equal(res.status, 200);
+  assert.equal((body.articles as unknown[]).length, 3, "nieprawidłowe id źródeł wypadają z listy, nie filtrują");
+  const health = await get(env, "/v1/health");
+  assert.deepEqual(health.body, { ok: true, sources: 3, articles: 4, lastFetchedAt: null }, "baza cała po próbie wstrzyknięcia");
+});
+
+test("api handle /v1/feed: neutralny ranking, limit i powody", async () => {
+  const { env } = await seeded();
+  const { res, body } = await get(env, "/v1/feed?limit=2");
+  assert.equal(res.status, 200);
+  const items = body.items as { article: { id: string }; score: number; reasons: string[] }[];
+  assert.equal(items.length, 2, "limit z query działa w feedzie");
+  for (const item of items) {
+    assert.equal(typeof item.score, "number");
+    assert.ok(Array.isArray(item.reasons) && item.reasons.length > 0, "każdy wpis ma powód wyświetlenia");
+  }
+  assert.equal(items[0]!.article.id, "a1", "najświeższy na górze");
+  assert.equal(res.headers.get("cache-control"), "public, max-age=60");
+});
+
+test("api handle: 404, 405, OPTIONS i nagłówki CORS", async () => {
+  const { env } = await seeded();
+  const notFound = await get(env, "/v1/nie-ma");
+  assert.equal(notFound.res.status, 404);
+  assert.deepEqual(notFound.body, { error: "not_found" });
+  const post = await get(env, "/v1/articles", "POST");
+  assert.equal(post.res.status, 405);
+  assert.deepEqual(post.body, { error: "method_not_allowed" });
+  const options = await handle(new Request("https://x/v1/articles", { method: "OPTIONS" }), env, NOW);
+  assert.equal(options.status, 204);
+  assert.equal(options.headers.get("access-control-allow-methods"), "GET, OPTIONS");
+  assert.equal(options.headers.get("access-control-allow-origin"), "*");
+});
