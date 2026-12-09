@@ -125,6 +125,15 @@ object FeedRepository {
             .take(limit)
     }
 
+    /**
+     * Wymusza ponowne pobranie wlasnych kanalow RSS przy najblizszym `load()`.
+     * Uzywane przez reczne odswiezenie widzetu – inaczej 5-minutowy cache RSS
+     * zwracalby te same wpisy mimo tapniecia „refresh”.
+     */
+    fun invalidate() {
+        synchronized(customCache) { customCache.clear() }
+    }
+
     /** Czysci pamieci podreczne pobieranych kanalow (uzywane przez „Wyczysc cache”). */
     fun clearCaches() {
         synchronized(customCache) { customCache.clear() }

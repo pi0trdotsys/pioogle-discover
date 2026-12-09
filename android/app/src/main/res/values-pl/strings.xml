@@ -61,7 +61,7 @@
     <string name="interval_min">%1$d min</string>
     <string name="lawn_title">Jak podpiąć feed w Lawnchair</string>
     <string name="lawn_steps">1. W szufladzie aplikacji wpisz w wyszukiwarce /lawnchairdebug.\n2. W ustawieniach Lawnchair (ikona klucza) włącz ignorowanie białej listy feedu.\n3. Ustawienia → Ekran główny → włącz feed i wybierz Pioogle Discover.\n4. Przesuń palcem w prawo od lewej krawędzi ekranu głównego.</string>
-    <string name="version_footer">Pioogle Discover 0.13.0 beta</string>
+    <string name="version_footer">Pioogle Discover 0.14.0 beta</string>
     <string name="remove">Usuń</string>
     <string name="add_title">Dodaj własny kanał RSS</string>
     <string name="add_sub">Adres musi zaczynać się od https://. Artykuły pobiera telefon, bez naszego serwera.</string>
@@ -76,6 +76,7 @@
     <string name="add_btn">Dodaj kanał</string>
     <string name="widget_empty">Brak wiadomości</string>
     <string name="widget_refresh">Odśwież</string>
+    <string name="widget_updated">Odświeżono %1$s</string>
     <string name="toast_no_new">Brak nowych artykułów</string>
     <string name="toast_load_failed">Nie udało się pobrać wiadomości. Pociągnij w dół, aby odświeżyć.</string>
     <string name="toast_offline">Brak połączenia</string>

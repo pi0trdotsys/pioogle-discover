@@ -100,6 +100,16 @@ class NewsWidget : GlanceAppWidget() {
         private var diskFetchedAt = 0L
         private var diskRev = -1
 
+        /**
+         * Ustawiane przy recznym odswiezeniu (przycisk refresh). Sprawia, ze NAJBLIZSZE
+         * renderowanie pominie cache pamieci ORAZ cache dyskowy i pobierze feed z sieci.
+         * Bez tego tap refresh serwowalby stare artykuly z 30-minutowego cache na dysku.
+         */
+        @Volatile private var forceNetwork = false
+
+        /** Zegar scisly (format godziny „odświeżono"); zerowane dopoki nic nie pobrano. */
+        @Volatile private var lastRefreshAt = 0L
+
         private fun loadDisk(context: Context, rev: Int, ttlMs: Long): List<Card>? {
             val cached = diskCache ?: readFromDisk(context, rev) ?: return null
             if (diskRev != rev) return null
@@ -158,8 +168,15 @@ class NewsWidget : GlanceAppWidget() {
             }
         }
 
-        /** Wymusza pobranie swiezych danych przy najblizszym odswiezeniu widzetu. */
-        fun invalidate() { cachedAt = 0L }
+        /**
+         * Wymusza pobranie swiezych danych przy najblizszym odswiezeniu widzetu.
+         * Kasuje OBIE warstwy cache (pamiec + dysk), nie tylko pamiec – inaczej
+         * przycisk refresh nie przynioslby nowych artykulow.
+         */
+        fun invalidate() {
+            cachedAt = 0L
+            forceNetwork = true
+        }
 
         /** Usuwa trwaly cache feedu widzetu i jego pamiec podreczna. */
         fun clearDiskCache(context: Context) {
@@ -177,10 +194,16 @@ class NewsWidget : GlanceAppWidget() {
         // Launcher potrafi odpytywac widzet przy kazdym odblokowaniu; swieze dane z pamieci oszczedzaja siec i przeladowania.
         Prefs.init(context)
         val cached = cachedRows
+        val force = forceNetwork
         val usable = cached != null && cachedRev == Prefs.revision && SystemClock.elapsedRealtime() - cachedAt < TTL_MS
-        val rows: List<Row2> = if (usable) cached!!
+        val rows: List<Row2> = if (usable && !force) cached!!
         else runCatching { withContext(Dispatchers.IO) {
-            val fromDisk = loadDisk(context, Prefs.revision, DISK_TTL_MS)
+            if (force) {
+                Log.i(LOG_TAG, "Odswiezenie wymuszone – pomijam cache, pobieram feed z sieci")
+                // Tez kasujemy cache RSS wlasnych kanalow, zeby tap refresh dociagnal nowe wpisy.
+                FeedRepository.invalidate()
+            }
+            val fromDisk = if (force) null else loadDisk(context, Prefs.revision, DISK_TTL_MS)
             val all = fromDisk ?: runCatching { FeedRepository.load(ITEMS) }.getOrDefault(emptyList())
             // Do dysku zapisujemy PELNY feed, a widzet renderuje tylko `widgetItems` stron –
             // dzieki temu zwiekszenie liczby stron nie wymaga ponownego pobierania.
@@ -194,11 +217,14 @@ class NewsWidget : GlanceAppWidget() {
                 }.awaitAll()
             }
         } }.getOrDefault(emptyList()).let { fresh ->
+            // Jedna proba na tapniecie – nawet gdy siec zawiedzie, nie blokujemy kolejnych renderow.
+            forceNetwork = false
             // Gdy sieci brak, zostaw to, co juz pokazywalismy.
             if (fresh.isEmpty()) (cached ?: fresh) else fresh.also {
                 cachedRows = it
                 cachedRev = Prefs.revision
                 cachedAt = SystemClock.elapsedRealtime()
+                lastRefreshAt = System.currentTimeMillis()
                 saveDisk(context, Prefs.revision, it.map { r -> r.card })
             }
         }
@@ -247,7 +273,13 @@ class NewsWidget : GlanceAppWidget() {
             val now = remember { Calendar.getInstance() }
             val dateText = remember(now) { SimpleDateFormat("EEE, d MMM", Locale("pl")).format(now.time) }
             val holidayName = if (theme.isHoliday) (if (Prefs.language == "en") theme.holidayNameEn ?: theme.holidayName else theme.holidayName) else null
-            val headline = if (holidayName != null) "$dateText · $holidayName" else dateText
+            // Widoczny sygnał, ze odswiezanie dziala: data + ewentualne swieto + godzina pobrania.
+            val parts = mutableListOf(dateText)
+            if (holidayName != null) parts += holidayName
+            if (lastRefreshAt > 0) {
+                parts += LocalContext.current.getString(R.string.widget_updated, SimpleDateFormat("HH:mm", Locale("pl")).format(java.util.Date(lastRefreshAt)))
+            }
+            val headline = parts.joinToString(" · ")
             Text(
                 headline,
                 modifier = GlanceModifier.padding(horizontal = 4.dp),
@@ -312,8 +344,12 @@ private fun CarouselPage(r: Row2, theme: DayTheme) {
 
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        // Logowanie pod tagiem NewsWidget.LOG_TAG – dzięki temu widać w logcat,
+        // czy tapnięcie w ogóle doszło do akcji (adb logcat -s PioogleWidget).
+        Log.i(NewsWidget.LOG_TAG, "Tap: odswiezenie widzeta")
         NewsWidget.invalidate()
         NewsWidget().update(context, glanceId)
+        Log.i(NewsWidget.LOG_TAG, "Tap: widzet przeladowany")
     }
 }
 
