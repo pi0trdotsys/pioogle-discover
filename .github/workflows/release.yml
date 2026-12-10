@@ -65,11 +65,13 @@ jobs:
 
       - name: Straznik R8 (konstruktory tworzone refleksyjnie)
         run: |
-          # AGP 9 ma scisly tryb regul keep; bez reguly w proguard-rules.pro R8 usuwa konstruktor bazy Room
-          # i aplikacja pada przy starcie (v0.18.0-beta). Test wylapuje to przed publikacja.
-          if awk '/^androidx.work.impl.WorkDatabase_Impl:/{f=1;next} /^[^ ]/{f=0} f' app/build/outputs/mapping/release/usage.txt | grep -q '<init>()'; then
-            echo "::error::R8 usunal konstruktor WorkDatabase_Impl - aplikacja nie uruchomi sie"; exit 1
-          fi
+          # Gdyby R8 znow usunal konstruktor klasy tworzonej refleksyjnie (Room/WorkManager), aplikacja pada przy starcie
+          # albo widzet sie nie laduje (v0.18.0-beta). Wylapujemy to przed publikacja.
+          for c in androidx.work.impl.WorkDatabase_Impl androidx.work.OverwritingInputMerger; do
+            if awk -v c="$c:" '$0==c{f=1;next} /^[^ ]/{f=0} f' app/build/outputs/mapping/release/usage.txt | grep -q '<init>()'; then
+              echo "::error::R8 usunal konstruktor $c - aplikacja nie bedzie dzialac"; exit 1
+            fi
+          done
 
       - name: Nazwij plik i zweryfikuj podpis
         run: |
