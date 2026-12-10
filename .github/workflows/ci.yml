@@ -52,3 +52,37 @@ jobs:
         with:
           name: pioogle-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  # Uruchamia wersje RELEASE (z R8) na emulatorze: dwa bledy z rzedu (crash przy starcie, widzet) wystepowaly tylko tam.
+  android-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.4.1
+      - name: Jednorazowy klucz tylko do testu (to NIE jest klucz wydan)
+        run: keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -storetype PKCS12 -storepass ci-smoke-pass -keypass ci-smoke-pass -alias ci -dname "CN=CI" -keyalg RSA -keysize 2048 -validity 2
+      - name: Build wydania
+        working-directory: android
+        env:
+          PIOOGLE_KEYSTORE: ${{ runner.temp }}/ci.jks
+          PIOOGLE_KEYSTORE_PASSWORD: ci-smoke-pass
+          PIOOGLE_KEY_ALIAS: ci
+          PIOOGLE_KEY_PASSWORD: ci-smoke-pass
+        run: gradle :app:assembleRelease --no-daemon
+      - name: Wlacz KVM (emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/android-smoke.sh android/app/build/outputs/apk/release/app-release.apk

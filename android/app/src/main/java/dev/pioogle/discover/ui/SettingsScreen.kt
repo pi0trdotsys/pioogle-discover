@@ -295,6 +295,7 @@ fun SettingsScreen(
                 color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp),
             )
 
+            CrashSection()
             UpdateSection()
 
             if (!canOpenArticles) {

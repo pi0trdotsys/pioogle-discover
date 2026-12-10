@@ -60,3 +60,18 @@ i kartę „Aktualizacje aplikacji” z przyciskiem „Pobierz i zainstaluj”.
   tylko do wersji podpisanych tym samym kluczem; starsze buildy debug trzeba odinstalować ręcznie.
 - **Uprawnienia:** „Instaluj nieznane aplikacje” dla Pioogle (aplikacja otwiera ten ekran sama) i powiadomienia (Android 13+).
 - Wyłączenie: przełącznik „Sprawdzaj automatycznie i powiadamiaj” w ustawieniach; ręczne sprawdzanie zostaje.
+
+## Kontrole przed publikacją
+
+- **Smoke test wydania** (`scripts/android-smoke.sh`): instaluje APK na emulatorze (w CI) albo podłączonym telefonie, uruchamia
+  aplikację i sprawdza, że proces żyje, nie ma crasha ani błędów WorkManagera. Wersje release (R8) potrafią się zepsuć,
+  gdy debug działa – tak było w 0.17.0 i 0.18.0. Lokalnie: `ANDROID_SERIAL=<id> bash scripts/android-smoke.sh app-release.apk`.
+  W `ci.yml` leci na każdym pushu i PR, w `release.yml` jest bramką przed `gh release create`.
+- **Strażnik R8** w `release.yml` sprawdza `usage.txt`, czy R8 nie usunął konstruktorów klas tworzonych refleksyjnie.
+- **Mapa R8** (`mapping-<tag>.txt`) jest dołączana do wydania, żeby odczytać zaciemnione stack trace'y z raportów awarii
+  (`retrace`). Raport awarii zapisuje się lokalnie i pokazuje w ustawieniach; nic nie jest wysyłane automatycznie.
+
+## Wdrożenie API po zmianach z 0.19.0
+
+Migracja `0009_topic_version.sql` dodaje kolumnę `topic_v`; cron przeklasyfikowuje stare artykuły partiami (150 na uruchomienie).
+Kolejność: migracja, potem deploy workera (`npm run db:migrate:remote`, potem `npx wrangler deploy` w `workers/api`).

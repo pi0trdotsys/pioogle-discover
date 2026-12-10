@@ -27,4 +27,29 @@ class HolidayCalendarTest {
     @Test fun `zwykly dzien nie ma swieta`() {
         assertNull(HolidayCalendar.holidayAt(2026, 6, 10))
     }
+
+    @Test fun `Wielki Piatek, Wniebowstapienie i Boze Cialo wynikaja z Wielkanocy`() {
+        // Wielkanoc 2026: 5 kwietnia -> Wielki Piatek 3 IV, Wniebowstapienie 14 V (czwartek), Boze Cialo 4 VI (czwartek).
+        assertEquals("wielki-piatek", HolidayCalendar.holidayAt(2026, 4, 3)?.id)
+        assertEquals("wniebowstapienie", HolidayCalendar.holidayAt(2026, 5, 14)?.id)
+        assertEquals("boze-cialo", HolidayCalendar.holidayAt(2026, 6, 4)?.id)
+        assertEquals("Ascension Day", HolidayCalendar.holidays.first { it.id == "wniebowstapienie" }.nameEn)
+    }
+
+    @Test fun `swieta ksiezycowe maja daty w tablicy, a nie jedna stala date`() {
+        assertEquals("chiw", HolidayCalendar.holidayAt(2026, 2, 17)?.id)
+        assertNull(HolidayCalendar.holidayAt(2026, 1, 22))
+        assertEquals("ramadan", HolidayCalendar.holidayAt(2026, 2, 18)?.id)
+        assertEquals("eid-al-fitr", HolidayCalendar.holidayAt(2026, 3, 20)?.id)
+        assertEquals("eid-al-adha", HolidayCalendar.holidayAt(2026, 5, 27)?.id)
+        assertEquals("diwali", HolidayCalendar.holidayAt(2026, 11, 8)?.id)
+        // Chanuka nie jest juz przykryta Bozym Narodzeniem (kiedys obie mialy 25 XII).
+        assertEquals("chanuka", HolidayCalendar.holidayAt(2026, 12, 5)?.id)
+        assertEquals("boze-narodzenie", HolidayCalendar.holidayAt(2026, 12, 25)?.id)
+    }
+
+    @Test fun `pisownia nazw i unikalne id`() {
+        assertEquals(HolidayCalendar.holidays.size, HolidayCalendar.holidays.map { it.id }.toSet().size)
+        assertEquals("Diwali", HolidayCalendar.holidays.first { it.id == "diwali" }.namePl)
+    }
 }

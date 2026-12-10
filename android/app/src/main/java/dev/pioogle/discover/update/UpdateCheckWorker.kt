@@ -35,7 +35,7 @@ class UpdateCheckWorker(private val appContext: Context, params: WorkerParameter
             // Brak sieci albo limit GitHuba – sprobujemy przy nastepnym okresie (maks. 2 szybkie ponowienia).
             return if (runAttemptCount < 2) Result.retry() else Result.success()
         }
-        if (info != null && Versions.isNewer(info.tag, BuildConfig.VERSION_NAME) && Prefs.lastNotifiedTag != info.tag) {
+        if (info != null && Versions.isNewer(info.tag, BuildConfig.VERSION_NAME) && Prefs.lastNotifiedTag != info.tag && Prefs.skippedTag != info.tag) {
             if (UpdateNotifications.notify(appContext, info)) Prefs.lastNotifiedTag = info.tag
         }
         return Result.success()

@@ -1,4 +1,4 @@
-import { buildFeed, emptyProfile, type Topic } from "@pioogle/core";
+import { buildFeed, emptyProfile, hashId, type Topic } from "@pioogle/core";
 import { listSources, queryArticles, stats, type ArticleQuery, type Env } from "./db.ts";
 
 const TOPICS: ReadonlySet<string> = new Set<Topic>([
@@ -48,6 +48,34 @@ function json(body: unknown, env: Env, status = 200, cacheSeconds = 0): Response
   });
 }
 
+/** Słaby ETag z dowolnego tekstu (stabilny hash, bez node:crypto). */
+export function weakEtag(seed: string): string {
+  return `W/"${hashId(seed)}"`;
+}
+
+/** Czy nagłówek If-None-Match (lista, ewentualnie "*") pasuje do ETagu – porównanie słabe, jak w RFC 9110. */
+export function etagMatches(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  const strip = (s: string) => s.trim().replace(/^W\//, "");
+  return header.split(",").some((t) => t.trim() === "*" || strip(t) === strip(etag));
+}
+
+/**
+ * Odpowiedź JSON z ETagiem. Gdy klient ma już tę wersję (If-None-Match), zwracamy 304 bez treści – oszczędza dane
+ * i baterię przy każdym otwarciu panelu. `etagSeed` to to, co faktycznie określa „tę samą treść”.
+ */
+function jsonCached(request: Request, body: unknown, etagSeed: string, env: Env, cacheSeconds: number): Response {
+  const etag = weakEtag(etagSeed);
+  const base = {
+    "access-control-allow-origin": env.ALLOWED_ORIGIN ?? "*",
+    "access-control-expose-headers": "etag",
+    "cache-control": `public, max-age=${cacheSeconds}`,
+    etag,
+  };
+  if (etagMatches(request.headers.get("if-none-match"), etag)) return new Response(null, { status: 304, headers: base });
+  return new Response(JSON.stringify(body), { status: 200, headers: { ...base, "content-type": "application/json; charset=utf-8" } });
+}
+
 export async function handle(request: Request, env: Env, now: number = Date.now()): Promise<Response> {
   const url = new URL(request.url);
 
@@ -57,6 +85,7 @@ export async function handle(request: Request, env: Env, now: number = Date.now(
       headers: {
         "access-control-allow-origin": env.ALLOWED_ORIGIN ?? "*",
         "access-control-allow-methods": "GET, OPTIONS",
+        "access-control-allow-headers": "if-none-match",
         "access-control-max-age": "86400",
       },
     });
@@ -68,11 +97,17 @@ export async function handle(request: Request, env: Env, now: number = Date.now(
       return json({ ok: true, ...(await stats(env.DB)) }, env);
 
     case "/v1/sources":
-      return json({ sources: await listSources(env.DB) }, env, 200, 300);
+      {
+        const sources = await listSources(env.DB);
+        return jsonCached(request, { sources }, JSON.stringify(sources), env, 300);
+      }
 
     case "/v1/articles": {
       const q = parseArticlesQuery(url, now);
-      return json({ articles: await queryArticles(env.DB, q) }, env, 200, 60);
+      {
+        const articles = await queryArticles(env.DB, q);
+        return jsonCached(request, { articles }, articles.map((a) => a.id + (a.imageUrl ?? "") + a.topic).join("|"), env, 60);
+      }
     }
 
     // Wersja neutralna (bez profilu) – szybki start dla widżetu/overlay. Spersonalizowany ranking liczy klient.
@@ -87,7 +122,10 @@ export async function handle(request: Request, env: Env, now: number = Date.now(
       const items = ranked.slice(offset);
       // `nextOffset` = null, gdy to koniec: pelna porcja nie zostala zwrocona albo osiagnieto pule.
       const nextOffset = items.length === limit && offset + limit < FEED_POOL ? offset + limit : null;
-      return json({ items, nextOffset }, env, 200, 60);
+      // ETag z kolejności i identyfikatorów (+ obrazków i tematów), a NIE z wyników: `score` zmienia się co minutę wraz
+      // ze świeżością, a klient i tak przelicza ranking u siebie. Dzięki temu 304 wraca, dopóki nic się nie zmieniło.
+      const seed = items.map((i) => i.article.id + (i.article.imageUrl ?? "") + i.article.topic).join("|") + `#${nextOffset}`;
+      return jsonCached(request, { items, nextOffset }, seed, env, 60);
     }
 
     default:

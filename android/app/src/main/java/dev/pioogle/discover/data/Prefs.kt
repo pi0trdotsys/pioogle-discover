@@ -219,6 +219,20 @@ object Prefs {
         get() = prefs().getBoolean("askedNotifications", false)
         set(v) = editQuiet { putBoolean("askedNotifications", v) }
 
+    /** Kiedy panel zamknieto ostatnio i punkt odniesienia dla „nowe od ostatniej wizyty” (patrz [Freshness]). */
+    var lastSeenAt: Long
+        get() = prefs().getLong("lastSeenAt", 0L)
+        set(v) = editQuiet { putLong("lastSeenAt", v) }
+
+    var visitBaseline: Long
+        get() = prefs().getLong("visitBaseline", 0L)
+        set(v) = editQuiet { putLong("visitBaseline", v) }
+
+    /** Wersja, ktora uzytkownik zdecydowal sie pominac (bez powiadomien o niej). */
+    var skippedTag: String?
+        get() = prefs().getString("skippedTag", null)
+        set(v) = editQuiet { if (v == null) remove("skippedTag") else putString("skippedTag", v) }
+
     /** Czy ranking uczy sie z klikanych artykulow (profil zostaje na urzadzeniu). */
     var personalize: Boolean
         get() = prefs().getBoolean("personalize", true)

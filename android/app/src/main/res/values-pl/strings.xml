@@ -68,7 +68,7 @@
     <string name="interval_min">%1$d min</string>
     <string name="lawn_title">Jak podpiąć feed w Lawnchair</string>
     <string name="lawn_steps">1. W szufladzie aplikacji wpisz w wyszukiwarce /lawnchairdebug.\n2. W ustawieniach Lawnchair (ikona klucza) włącz ignorowanie białej listy feedu.\n3. Ustawienia → Ekran główny → włącz feed i wybierz Pioogle Discover.\n4. Przesuń palcem w prawo od lewej krawędzi ekranu głównego.</string>
-    <string name="version_footer">Pioogle Discover 0.18.1 beta</string>
+    <string name="version_footer">Pioogle Discover 0.19.0 beta</string>
     <string name="remove">Usuń</string>
     <string name="add_title">Dodaj własny kanał RSS</string>
     <string name="add_sub">Adres musi zaczynać się od https://. Artykuły pobiera telefon, bez naszego serwera.</string>
@@ -129,4 +129,16 @@
     <string name="update_channel">Aktualizacje aplikacji</string>
     <string name="update_notif_title">Dostępna aktualizacja</string>
     <string name="update_notif_text">Pioogle Discover %1$s jest gotowy do pobrania.</string>
+    <string name="new_since_visit">%1$d nowych od ostatniej wizyty</string>
+    <string name="card_new">NOWE</string>
+    <string name="also_in">Także w: %1$s</string>
+    <string name="crash_title">Aplikacja zawiesiła się ostatnim razem</string>
+    <string name="crash_sub">Raport zostaje na telefonie i nigdy nie jest nigdzie wysyłany automatycznie. Zawiera tylko wersję aplikacji, model telefonu i techniczne szczegóły błędu.</string>
+    <string name="crash_copy">Kopiuj raport</string>
+    <string name="crash_share">Udostępnij</string>
+    <string name="crash_dismiss">Odrzuć</string>
+    <string name="update_changes">Zobacz zmiany</string>
+    <string name="update_skip">Pomiń tę wersję</string>
+    <string name="update_skipped">Pominięto wersję %1$s (bez powiadomień o niej).</string>
+    <string name="update_unskip">Pokaż mimo to</string>
 </resources>

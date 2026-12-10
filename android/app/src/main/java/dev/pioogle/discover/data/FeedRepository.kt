@@ -18,6 +18,8 @@ data class Card(
     val imageUrl: String?,
     val topic: String,
     val score: Double,
+    /** Nazwy innych zrodel, ktore opisuja te sama historie (po polaczeniu duplikatow). */
+    val alsoBy: List<String> = emptyList(),
 )
 
 /** Zrodlo do wyswietlenia w ustawieniach (z Edge API albo dodane przez uzytkownika). */
@@ -201,6 +203,8 @@ object FeedRepository {
                 c.copy(score = c.score * own * (weights[c.sourceId] ?: 1f), reason = reason)
             }
             .sortedByDescending { it.score }
+            // Ta sama historia z kilku zrodel (takze z wlasnych RSS) = jedna karta z lista pozostalych zrodel.
+            .let { Dedupe.group(it) }
             .take(limit)
         synchronized(recent) { merged.forEach { recent[it.url] = it.sourceId to it.topic } }
         return merged
@@ -252,15 +256,43 @@ object FeedRepository {
 
     /** Czysci pamieci podreczne pobieranych kanalow (uzywane przez „Wyczysc cache”). */
     fun clearCaches() {
+        feedEtags.clear()
         synchronized(customCache) { customCache.clear() }
         SourcesRepository.clear()
         synchronized(apiLock) { session = null }
     }
 
+    /** Odpowiedzi `/v1/feed` z ich ETagami: gdy serwer powie 304, uzywamy tego, co juz mamy (bez pobierania tresci). */
+    private val feedEtags = EtagCache<Pair<List<Card>, Int?>>()
+
     /** Zwraca karty i `nextOffset` (null = serwer nie ma wiecej). */
     private fun fetchApi(url: String, names: Map<String, String>): Pair<List<Card>, Int?> {
-        var text = ""
-        httpGet(url) { text = it.bufferedReader().readText() }
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        try {
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", USER_AGENT)
+            val cachedEtag = feedEtags.etag(url)
+            val cachedBody = feedEtags.body(url)
+            if (cachedEtag != null && cachedBody != null) conn.setRequestProperty("If-None-Match", cachedEtag)
+            when (val code = conn.responseCode) {
+                304 -> return cachedBody ?: error("HTTP 304 bez kopii")
+                200 -> {
+                    val text = conn.inputStream.use { it.bufferedReader().readText() }
+                    val parsed = parseFeed(text, names)
+                    feedEtags.put(url, conn.getHeaderField("ETag"), parsed)
+                    return parsed
+                }
+                else -> error("HTTP $code")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Czysta funkcja: JSON z `/v1/feed` -> karty + `nextOffset`. Testowana bez sieci. */
+    fun parseFeed(text: String, names: Map<String, String>): Pair<List<Card>, Int?> {
         val root = JSONObject(text)
         val items = root.getJSONArray("items")
         val next = if (root.isNull("nextOffset")) null else root.optInt("nextOffset", -1).takeIf { it >= 0 }
@@ -268,6 +300,7 @@ object FeedRepository {
             val item = items.getJSONObject(i)
             val a = item.getJSONObject("article")
             val reasons = item.optJSONArray("reasons")
+            val also = item.optJSONArray("alsoCoveredBy")
             val sourceId = a.optString("sourceId")
             Card(
                 id = a.getString("id"),
@@ -280,6 +313,7 @@ object FeedRepository {
                 reason = if (reasons != null && reasons.length() > 0) reasons.getString(0) else null,
                 topic = a.optString("topic", "other"),
                 score = item.optDouble("score", 0.0),
+                alsoBy = if (also == null) emptyList() else (0 until also.length()).map { also.getString(it) },
             )
         }
         return cards to next

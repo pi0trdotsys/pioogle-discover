@@ -12,6 +12,7 @@ import {
   updateArticleImage,
   pruneOld,
   queryArticles,
+  reclassifyTopics,
   stats,
   type Env,
 } from "../src/db.ts";
@@ -69,6 +70,8 @@ class FakeD1 {
 
   constructor() {
     this.db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+    // Migracje zmieniające schemat tabel (reszta to dane źródeł).
+    this.db.exec(readFileSync(new URL("../migrations/0009_topic_version.sql", import.meta.url), "utf8"));
   }
 
   prepare(sql: string): FakeStmt {
@@ -461,4 +464,65 @@ test("api handle: 404, 405, OPTIONS i nagłówki CORS", async () => {
   assert.equal(options.status, 204);
   assert.equal(options.headers.get("access-control-allow-methods"), "GET, OPTIONS");
   assert.equal(options.headers.get("access-control-allow-origin"), "*");
+});
+
+test("ETag: /v1/feed zwraca 304 na If-None-Match i nowy ETag po zmianie treści", async () => {
+  const { env } = await seeded();
+  const first = await handle(new Request("https://api.test/v1/feed?limit=3"), env, NOW);
+  assert.equal(first.status, 200);
+  const etag = first.headers.get("etag")!;
+  assert.match(etag, /^W\/"[0-9a-f]{16}"$/);
+  assert.equal(first.headers.get("access-control-expose-headers"), "etag");
+
+  // Ten sam stan, inna chwila (score zmienia sie ze swiezoscia) -> nadal 304, bez tresci.
+  const same = await handle(new Request("https://api.test/v1/feed?limit=3", { headers: { "if-none-match": etag } }), env, NOW + 30_000);
+  assert.equal(same.status, 304);
+  assert.equal(await same.text(), "");
+  assert.equal(same.headers.get("etag"), etag);
+
+  // Lista z wieloma wartosciami i cudzy ETag -> 200.
+  const other = await handle(new Request("https://api.test/v1/feed?limit=3", { headers: { "if-none-match": 'W/"0000000000000000", ' + etag } }), env, NOW);
+  assert.equal(other.status, 304);
+  const stale = await handle(new Request("https://api.test/v1/feed?limit=3", { headers: { "if-none-match": 'W/"0000000000000000"' } }), env, NOW);
+  assert.equal(stale.status, 200);
+
+  // Nowy artykul zmienia ETag.
+  await saveArticles(env.DB, [article("a9", { title: "Zupełnie nowa wiadomość o robotach", publishedAt: NOW - 60_000 })], NOW);
+  const changed = await handle(new Request("https://api.test/v1/feed?limit=3", { headers: { "if-none-match": etag } }), env, NOW);
+  assert.equal(changed.status, 200);
+  assert.notEqual(changed.headers.get("etag"), etag);
+});
+
+test("ETag: rozne strony (offset) maja rozne ETagi, /v1/sources i /v1/articles tez obsluguja 304", async () => {
+  const { env } = await seeded();
+  const p0 = await handle(new Request("https://api.test/v1/feed?limit=2&offset=0"), env, NOW);
+  const p1 = await handle(new Request("https://api.test/v1/feed?limit=2&offset=2"), env, NOW);
+  assert.notEqual(p0.headers.get("etag"), p1.headers.get("etag"));
+  for (const path of ["/v1/sources", "/v1/articles"]) {
+    const r = await handle(new Request("https://api.test" + path), env, NOW);
+    const again = await handle(new Request("https://api.test" + path, { headers: { "if-none-match": r.headers.get("etag")! } }), env, NOW);
+    assert.equal(again.status, 304, path);
+  }
+  const opt = await handle(new Request("https://api.test/v1/feed", { method: "OPTIONS" }), env, NOW);
+  assert.match(opt.headers.get("access-control-allow-headers") ?? "", /if-none-match/);
+});
+
+test("reclassifyTopics: przeklasyfikowuje wpisy ze starej wersji partiami i oznacza je aktualna wersja", async () => {
+  const { env, d1 } = await seeded();
+  // Wpis zapisany starym klasyfikatorem: zle przypisany temat i topic_v = 1.
+  d1.db.prepare("UPDATE articles SET topic = 'world', topic_v = 1 WHERE id = 'a1'").run();
+  d1.db.prepare("UPDATE articles SET title = 'Nowy procesor graficzny i karta w testach', topic = 'other', topic_v = 1 WHERE id = 'a4'").run();
+  assert.equal((d1.db.prepare("SELECT COUNT(*) AS n FROM articles WHERE topic_v < 2").get() as Row).n, 2);
+
+  const changed = await reclassifyTopics(env.DB, 1); // limit: najnowszy najpierw (a1)
+  assert.equal(changed, 1); // a1: world -> tech (domyslny temat zrodla + slowa kluczowe)
+  assert.equal((d1.db.prepare("SELECT topic FROM articles WHERE id = 'a1'").get() as Row).topic, "tech");
+  assert.equal((d1.db.prepare("SELECT COUNT(*) AS n FROM articles WHERE topic_v < 2").get() as Row).n, 1);
+  await reclassifyTopics(env.DB, 10);
+  assert.equal((d1.db.prepare("SELECT COUNT(*) AS n FROM articles WHERE topic_v < 2").get() as Row).n, 0);
+  // Nic nie zostalo do zrobienia.
+  assert.equal(await reclassifyTopics(env.DB, 10), 0);
+  // Nowo zapisany artykul ma od razu aktualna wersje.
+  await saveArticles(env.DB, [article("n1", { title: "Zupełnie inna sprawa" })], NOW);
+  assert.equal((d1.db.prepare("SELECT topic_v AS v FROM articles WHERE id = 'n1'").get() as Row).v, 2);
 });

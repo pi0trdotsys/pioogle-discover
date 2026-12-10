@@ -63,6 +63,14 @@ const STOP = new Set([
   "the", "a", "an", "of", "to", "in", "on", "for", "and", "is", "at", "by",
 ]);
 
+/**
+ * Tokeny do porównywania tytułów między źródłami: jak `titleTokens`, ale z uproszczonym stemmingiem (długie słowa
+ * skracamy do 6 liter, więc "Apple"/"Applem" czy "premiera"/"premierę" się schodzą). Liczby zostają jak są.
+ */
+export function storyTokens(title: string): Set<string> {
+  return new Set([...titleTokens(title)].map((t) => (t.length > 6 ? t.slice(0, 6) : t)));
+}
+
 export function titleTokens(title: string): Set<string> {
   return new Set(
     title

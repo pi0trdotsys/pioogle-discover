@@ -41,6 +41,7 @@ import com.google.android.libraries.launcherclient.ILauncherOverlayCallback
 import dev.pioogle.discover.R
 import dev.pioogle.discover.data.Card
 import dev.pioogle.discover.data.FeedRepository
+import dev.pioogle.discover.data.Freshness
 import dev.pioogle.discover.data.ImageLoader
 import dev.pioogle.discover.data.Prefs
 import kotlin.concurrent.thread
@@ -77,6 +78,8 @@ class OverlayService : Service() {
     private var prefetchedWanted = 0
     private var prefetchedRev = -1
     private var prefetching = false
+    /** Czy trwa „wizyta” (panel otwarty) – do liczenia nowych od ostatniej wizyty. */
+    private var visitOpen = false
     private val pal by lazy { Palette(this) }
 
     override fun onCreate() {
@@ -135,6 +138,7 @@ class OverlayService : Service() {
     }
 
     private fun detach() {
+        endVisit()
         animator?.cancel()
         removeAnchor()
         root?.let { runCatching { wm?.removeView(it) } }
@@ -143,6 +147,13 @@ class OverlayService : Service() {
         contentBuilt = false
         list = null
         refresh = null
+    }
+
+    /** Zamkniecie panelu konczy wizyte: od tej chwili liczymy „nowe” przy nastepnym otwarciu. */
+    private fun endVisit() {
+        if (!visitOpen) return
+        visitOpen = false
+        Prefs.lastSeenAt = System.currentTimeMillis()
     }
 
     private fun trackVelocity(p: Float) {
@@ -181,6 +192,10 @@ class OverlayService : Service() {
     private fun setProgress(value: Float) {
         val p = value.coerceIn(0f, 1f)
         progress = p
+        if (p > 0f && !visitOpen) {
+            visitOpen = true
+            Prefs.visitBaseline = Freshness.startVisit(Prefs.visitBaseline, Prefs.lastSeenAt, System.currentTimeMillis())
+        } else if (p == 0f) endVisit()
         root?.translationX = -(1f - p) * width
         root?.visibility = if (p > 0f) View.VISIBLE else View.INVISIBLE
         if (p > 0f && !contentBuilt) buildContent()
@@ -325,6 +340,14 @@ class OverlayService : Service() {
         }
     }
 
+    /** „Także w: A, B +2” – nazwy zrodel, ktore opisaly te sama historie. */
+    private fun alsoLine(c: Card): String? {
+        if (c.alsoBy.isEmpty()) return null
+        val shown = c.alsoBy.take(3).joinToString(", ")
+        val more = c.alsoBy.size - 3
+        return getString(R.string.also_in, if (more > 0) "$shown +$more" else shown)
+    }
+
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     // ---- widok ----
@@ -333,7 +356,16 @@ class OverlayService : Service() {
         val l = list ?: return
         while (l.childCount > 1) l.removeViewAt(1)
         val imageWidth = width - dp(24)
+        val baseline = Prefs.visitBaseline
+        val newCount = Freshness.countNew(items, baseline)
+        if (newCount > 0) {
+            l.addView(
+                label(getString(R.string.new_since_visit, newCount), 13f, pal.accent).apply { setPadding(dp(20), 0, dp(16), dp(6)) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+        }
         items.forEach { c ->
+            val isNew = Freshness.isNew(c.publishedAt, baseline)
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = GradientDrawable().apply {
@@ -358,9 +390,18 @@ class OverlayService : Service() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(12), dp(16), dp(14))
             }
-            text.addView(label(c.source.uppercase(), 11f, pal.accent))
+            val sourceLine = SpannableStringBuilder(c.source.uppercase())
+            if (isNew) {
+                val start = sourceLine.length
+                sourceLine.append("  •  ").append(getString(R.string.card_new))
+                sourceLine.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, sourceLine.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            text.addView(label(sourceLine.toString(), 11f, pal.accent).apply { this.text = sourceLine })
             text.addView(label(c.title, 17f, pal.text))
-            c.reason?.let { text.addView(label(localizeReason(it), 12f, pal.muted)) }
+            val also = alsoLine(c)
+            // „Opisuje N zrodel” z serwera zastepujemy konkretna lista zrodel, gdy ja mamy.
+            c.reason?.takeUnless { also != null && it.startsWith("Opisuje") }?.let { text.addView(label(localizeReason(it), 12f, pal.muted)) }
+            also?.let { text.addView(label(it, 12f, pal.muted)) }
             card.addView(text)
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.setMargins(dp(12), dp(6), dp(12), dp(6))

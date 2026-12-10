@@ -68,7 +68,7 @@
     <string name="interval_min">%1$d min</string>
     <string name="lawn_title">How to connect the feed in Lawnchair</string>
     <string name="lawn_steps">1. In the app drawer, type /lawnchairdebug in the search bar.\n2. In Lawnchair settings (wrench icon), enable ignoring the feed whitelist.\n3. Settings → Home screen → turn on the feed and choose Pioogle Discover.\n4. Swipe right from the left edge of the home screen.</string>
-    <string name="version_footer">Pioogle Discover 0.18.1 beta</string>
+    <string name="version_footer">Pioogle Discover 0.19.0 beta</string>
     <string name="remove">Remove</string>
     <string name="add_title">Add your own RSS feed</string>
     <string name="add_sub">The address must start with https://. Articles are fetched by the phone, not by our server.</string>
@@ -129,4 +129,16 @@
     <string name="update_channel">App updates</string>
     <string name="update_notif_title">Update available</string>
     <string name="update_notif_text">Pioogle Discover %1$s is ready to download.</string>
+    <string name="new_since_visit">%1$d new since your last visit</string>
+    <string name="card_new">NEW</string>
+    <string name="also_in">Also in: %1$s</string>
+    <string name="crash_title">The app crashed last time</string>
+    <string name="crash_sub">The report stays on your phone and is never sent anywhere automatically. It has only the app version, phone model and technical error details.</string>
+    <string name="crash_copy">Copy report</string>
+    <string name="crash_share">Share</string>
+    <string name="crash_dismiss">Dismiss</string>
+    <string name="update_changes">What\'s new</string>
+    <string name="update_skip">Skip this version</string>
+    <string name="update_skipped">Version %1$s skipped (no notifications about it).</string>
+    <string name="update_unskip">Show anyway</string>
 </resources>

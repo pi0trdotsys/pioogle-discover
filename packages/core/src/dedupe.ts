@@ -1,5 +1,5 @@
 import type { Article } from "./types.ts";
-import { titleTokens } from "./normalize.ts";
+import { storyTokens } from "./normalize.ts";
 
 export interface Cluster {
   /** Reprezentant klastra (najnowszy wpis). */
@@ -7,11 +7,19 @@ export interface Cluster {
   others: Article[];
 }
 
-function jaccard(a: Set<string>, b: Set<string>): number {
+/**
+ * Podobieństwo tytułów 0..1. Dwie reguły: Jaccard (zbiory podobnej wielkości) oraz zawieranie (krótszy tytuł prawie
+ * w całości mieści się w dłuższym, np. "iPhone 18 z nowym chipem" vs "Apple pokazał iPhone 18 z nowym chipem A20").
+ * Zawieranie wymaga min. 4 wspólnych słów, żeby nie sklejać krótkich, ogólnych tytułów.
+ */
+export function similarity(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
   let inter = 0;
   for (const t of a) if (b.has(t)) inter++;
-  return inter / (a.size + b.size - inter);
+  const jaccard = inter / (a.size + b.size - inter);
+  const small = Math.min(a.size, b.size);
+  const containment = small >= 4 && inter >= 4 ? (inter / small) * 0.9 : 0;
+  return Math.max(jaccard, containment);
 }
 
 /**
@@ -35,11 +43,11 @@ export function clusterArticles(articles: Article[], threshold = 0.6): Cluster[]
       continue;
     }
 
-    const tokens = titleTokens(art.title);
+    const tokens = storyTokens(art.title);
     let target: Cluster | undefined;
     let best = 0;
     for (const c of clusters) {
-      const sim = jaccard(tokens, c.tokens);
+      const sim = similarity(tokens, c.tokens);
       if (sim >= threshold && sim > best) {
         best = sim;
         target = c.cluster;

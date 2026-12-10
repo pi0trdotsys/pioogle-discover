@@ -1,3 +1,4 @@
+import { guessTopic, TOPIC_VERSION } from "@pioogle/core";
 import type { Article, Source, Topic } from "@pioogle/core";
 
 export interface Env {
@@ -49,15 +50,15 @@ export async function dueSources(db: D1Database, now: number, limit: number): Pr
 export async function saveArticles(db: D1Database, articles: Article[], fetchedAt: number): Promise<number> {
   if (articles.length === 0) return 0;
   const stmt = db.prepare(
-    `INSERT OR IGNORE INTO articles (id, source_id, title, url, summary, image_url, published_at, topic, fetched_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+    `INSERT OR IGNORE INTO articles (id, source_id, title, url, summary, image_url, published_at, topic, fetched_at, topic_v)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
   );
   let inserted = 0;
   for (let i = 0; i < articles.length; i += 50) {
     const chunk = articles.slice(i, i + 50);
     const res = await db.batch(
       chunk.map((a) =>
-        stmt.bind(a.id, a.sourceId, a.title, a.url, a.summary, a.imageUrl ?? null, a.publishedAt, a.topic, fetchedAt),
+        stmt.bind(a.id, a.sourceId, a.title, a.url, a.summary, a.imageUrl ?? null, a.publishedAt, a.topic, fetchedAt, TOPIC_VERSION),
       ),
     );
     inserted += res.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
@@ -91,6 +92,31 @@ export async function markFailure(db: D1Database, id: string, now: number, failC
 
 export async function updateArticleImage(db: D1Database, id: string, imageUrl: string): Promise<void> {
   await db.prepare("UPDATE articles SET image_url = ?2 WHERE id = ?1").bind(id, imageUrl).run();
+}
+
+/**
+ * Przeklasyfikowuje artykuły oznaczone starszą wersją klasyfikatora (najnowsze najpierw, `limit` na wywołanie).
+ * Dwa podzapytania D1 (SELECT + batch UPDATE), więc mieści się w budżecie crona. Zwraca liczbę zmienionych tematów.
+ */
+export async function reclassifyTopics(db: D1Database, limit: number): Promise<number> {
+  const { results } = await db
+    .prepare(
+      `SELECT a.id, a.title, a.summary, a.url, a.topic, s.default_topic AS fallback
+         FROM articles a JOIN sources s ON s.id = a.source_id
+        WHERE a.topic_v < ?1 ORDER BY a.published_at DESC LIMIT ?2`,
+    )
+    .bind(TOPIC_VERSION, limit)
+    .all<{ id: string; title: string; summary: string; url: string; topic: string; fallback: string }>();
+  if (results.length === 0) return 0;
+  const upd = db.prepare("UPDATE articles SET topic = ?2, topic_v = ?3 WHERE id = ?1");
+  let changed = 0;
+  const stmts = results.map((r) => {
+    const topic = guessTopic(`${r.title} ${r.summary}`, r.fallback as Topic, { title: r.title, url: r.url });
+    if (topic !== r.topic) changed++;
+    return upd.bind(r.id, topic, TOPIC_VERSION);
+  });
+  await db.batch(stmts);
+  return changed;
 }
 
 export async function pruneOld(db: D1Database, olderThan: number): Promise<void> {

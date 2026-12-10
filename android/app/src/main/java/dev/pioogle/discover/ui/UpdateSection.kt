@@ -2,6 +2,8 @@ package dev.pioogle.discover.ui
 
 import android.Manifest
 import android.os.Build
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +48,7 @@ fun UpdateSection() {
     var progress by remember { mutableStateOf<Float?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var skippedTag by remember { mutableStateOf(Prefs.skippedTag) }
     var auto by remember { mutableStateOf(Prefs.autoUpdateCheck) }
     var notifGranted by remember { mutableStateOf(UpdateNotifications.hasPermission(ctx)) }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifGranted = it }
@@ -98,16 +101,32 @@ fun UpdateSection() {
 
     Section(stringResource(R.string.update_title), stringResource(R.string.update_sub, BuildConfig.VERSION_NAME)) {
         val release = info
-        if (release != null) {
+        if (release != null && release.tag == skippedTag) {
+            // Pominieta wersja: bez przycisku instalacji i bez powiadomien, ale latwo ja przywrocic.
+            Text(stringResource(R.string.update_skipped, release.tag.removePrefix("v")), color = cs.onSurfaceVariant, fontSize = 14.sp)
+            TextButton(onClick = { Prefs.skippedTag = null; skippedTag = null }) { Text(stringResource(R.string.update_unskip)) }
+        } else if (release != null) {
             Text(
                 stringResource(R.string.update_available, release.tag.removePrefix("v")),
                 color = cs.primary, fontSize = 16.sp,
             )
-            val notes = release.body.replace(Regex("[#*`]"), "").trim().take(400)
+            val notes = release.body.replace(Regex("[#*`]"), "").trim().take(600)
             if (notes.isNotBlank()) Text(notes, color = cs.onSurfaceVariant, fontSize = 13.sp)
             Button(enabled = !busy, onClick = { install(release) }) {
                 val mb = if (release.apkSize > 0) " (%.1f MB)".format(release.apkSize / 1048576.0) else ""
                 Text(stringResource(R.string.update_install) + mb)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (release.pageUrl.startsWith("https://")) {
+                    TextButton(onClick = {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }) { Text(stringResource(R.string.update_changes)) }
+                }
+                TextButton(enabled = !busy, onClick = {
+                    Prefs.skippedTag = release.tag
+                    skippedTag = release.tag
+                    UpdateNotifications.cancel(ctx)
+                }) { Text(stringResource(R.string.update_skip)) }
             }
             progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
             if (busy && progress == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

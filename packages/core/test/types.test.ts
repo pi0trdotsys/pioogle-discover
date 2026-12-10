@@ -66,6 +66,8 @@ test("index: barrel eksportuje wszystkie funkcje runtime modułów core", () => 
     "stripHtml",
     "hashId",
     "titleTokens",
+    "storyTokens",
+    "similarity",
     "emptyProfile",
     "applyEvents",
   ] as const) {

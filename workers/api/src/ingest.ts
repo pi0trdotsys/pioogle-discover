@@ -1,4 +1,4 @@
-import { dueSources, markFailure, markSuccess, pruneOld, saveArticles, updateArticleImage, type Env } from "./db.ts";
+import { dueSources, markFailure, markSuccess, pruneOld, reclassifyTopics, saveArticles, updateArticleImage, type Env } from "./db.ts";
 import { fetchArticleImage, fetchFeed, nextFetchDelayMs } from "./fetchFeed.ts";
 
 /**
@@ -16,17 +16,21 @@ export const RETENTION_MS = 7 * 24 * 3_600_000;
 export const MAX_IMAGES_PER_SOURCE = 2;
 /** Globalny budżet obrazów na CAŁE uruchomienie crona (dzieli się między źródła). */
 export const MAX_IMAGES_PER_RUN = 15;
+/** Ile starych artykułów przeklasyfikować w jednym uruchomieniu (po zmianie TOPIC_VERSION). */
+export const RECLASSIFY_PER_RUN = 150;
 
 export interface IngestReport {
   checked: number;
   inserted: number;
   notModified: number;
   failed: { source: string; reason: string }[];
+  /** Ile artykułów zmieniło temat w tym uruchomieniu (reklasyfikacja starszych wpisów). */
+  reclassified: number;
 }
 
 export async function runIngest(env: Env, now: number, fetchImpl: typeof fetch = fetch): Promise<IngestReport> {
   const due = await dueSources(env.DB, now, MAX_SOURCES_PER_RUN);
-  const report: IngestReport = { checked: due.length, inserted: 0, notModified: 0, failed: [] };
+  const report: IngestReport = { checked: due.length, inserted: 0, notModified: 0, failed: [], reclassified: 0 };
 
   const queue = [...due];
   // Globalny budżet obrazów na to uruchomienie. `claimImages` odejmuje synchronicznie,
@@ -82,5 +86,11 @@ export async function runIngest(env: Env, now: number, fetchImpl: typeof fetch =
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, due.length) }, worker));
 
   await pruneOld(env.DB, now - RETENTION_MS);
+  // Porządkowanie nie może psuć pobierania źródeł: błąd tu to tylko log.
+  try {
+    report.reclassified = await reclassifyTopics(env.DB, RECLASSIFY_PER_RUN);
+  } catch (e) {
+    console.error("reclassify_failed", e instanceof Error ? e.message : String(e));
+  }
   return report;
 }

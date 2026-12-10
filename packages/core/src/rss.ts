@@ -92,6 +92,9 @@ export interface TopicContext {
  * tematu przez jedno przypadkowe slowo ("gra", "polski"), ale wyrazna wskazowka (dzial w URL, kilka slow w tytule) go zmienia.
  * Remis rozstrzyga temat domyslny, potem kolejnosc w `TOPIC_KEYWORDS`.
  */
+/** Wersja klasyfikatora tematów – podbij przy zmianie reguł, a cron przeklasyfikuje starsze artykuły w bazie. */
+export const TOPIC_VERSION = 2;
+
 export function guessTopic(text: string, fallback: Topic, ctx: TopicContext = {}): Topic {
   const scores = new Map<Topic, number>();
   const add = (t: Topic, n: number) => scores.set(t, (scores.get(t) ?? 0) + n);

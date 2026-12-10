@@ -39,36 +39,46 @@ data class DayTheme(
 
 /**
  * Kalendarz popularnych świąt (polskich + globalnych) z regułami wyznaczającymi dzień.
- * Reguły: stałe daty oraz przesunięcia względem Wielkanocy (np. Wielkanoc, Boże Ciało).
+ * Reguły: stałe daty, przesunięcia względem Wielkanocy i tablice dat dla świąt księżycowych (Ramadan, Id, Chanuka,
+ * Chiński Nowy Rok, Diwali) na lata 2025–2040 – wyliczone z kalendarzy ICU (Umm al-Qura, hebrajski, chiński) oraz z
+ * nowiu księżyca dla Diwali. Dla świąt islamskich data może się różnić o dzień od ogłoszonej lokalnie.
  */
 object HolidayCalendar {
     sealed class Rule {
         data class Fixed(val month: Int, val day: Int) : Rule()
         data class FromEaster(val offsetDays: Int) : Rule()
+        /** Daty podane wprost (rok-miesiąc-dzień), dla świąt księżycowych. */
+        data class Dates(val days: Set<Triple<Int, Int, Int>>) : Rule()
     }
+
+    private fun dates(vararg ymd: String) = Rule.Dates(
+        ymd.map { s -> s.split('-').map { it.toInt() }.let { Triple(it[0], it[1], it[2]) } }.toSet(),
+    )
 
     data class Holiday(val id: String, val namePl: String, val nameEn: String, val themeId: String, val rule: Rule)
 
     val holidays: List<Holiday> = listOf(
         Holiday("nowy-rok", "Nowy Rok", "New Year", "ny", Rule.Fixed(1, 1)),
-        Holiday("chiw", "Chiński Nowy Rok", "Chinese New Year", "cny", Rule.Fixed(1, 22)),
+        Holiday("chiw", "Chiński Nowy Rok", "Chinese New Year", "cny", dates("2025-1-29", "2026-2-17", "2027-2-7", "2028-1-26", "2029-2-13", "2030-2-2", "2031-1-23", "2032-2-11", "2033-1-31", "2034-2-19", "2035-2-8", "2036-1-28", "2037-2-15", "2038-2-4", "2039-1-24", "2040-2-12")),
         Holiday("walentynki", "Walentynki", "Valentine's Day", "love", Rule.Fixed(2, 14)),
         Holiday("patryk", "Święto Patryka", "St. Patrick's Day", "irish", Rule.Fixed(3, 17)),
         Holiday("dzien-ziemi", "Dzień Ziemi", "Earth Day", "eco", Rule.Fixed(4, 22)),
         Holiday("praca", "Światowy Dzień Pracy", "Labour Day", "labour", Rule.Fixed(5, 1)),
         Holiday("konstytucja", "Dzień Konstytucji", "Constitution Day", "pl", Rule.Fixed(5, 3)),
-        Holiday("ramadan", "Ramadan", "Ramadan", "ramadan", Rule.Fixed(9, 22)),
+        Holiday("ramadan", "Początek Ramadanu", "Start of Ramadan", "ramadan", dates("2025-3-1", "2026-2-18", "2027-2-8", "2028-1-28", "2029-1-16", "2030-1-5", "2030-12-26", "2031-12-16", "2032-12-4", "2033-11-23", "2034-11-12", "2035-11-1", "2036-10-21", "2037-10-10", "2038-9-30", "2039-9-19", "2040-9-8")),
         Holiday("halloween", "Halloween", "Halloween", "halloween", Rule.Fixed(10, 31)),
-        Holiday("eid-al-fitr", "Eid al-Fitr", "Eid al-Fitr", "eid", Rule.Fixed(10, 1)),
-        Holiday("diwali", "Dywień Diwali", "Diwali", "diwali", Rule.Fixed(10, 21)),
-        Holiday("eid-al-adha", "Eid al-Adha", "Eid al-Adha", "eid", Rule.Fixed(12, 10)),
+        Holiday("eid-al-fitr", "Eid al-Fitr", "Eid al-Fitr", "eid", dates("2025-3-30", "2026-3-20", "2027-3-9", "2028-2-26", "2029-2-14", "2030-2-4", "2031-1-24", "2032-1-14", "2033-1-3", "2033-12-23", "2034-12-12", "2035-12-1", "2036-11-19", "2037-11-9", "2038-10-29", "2039-10-19", "2040-10-7")),
+        Holiday("diwali", "Diwali", "Diwali", "diwali", dates("2025-10-20", "2026-11-8", "2027-10-29", "2028-10-17", "2029-11-5", "2030-10-26", "2031-11-14", "2032-11-2", "2033-10-22", "2034-11-10", "2035-10-30", "2036-10-18", "2037-11-6", "2038-10-27", "2039-10-17", "2040-11-4")),
+        Holiday("eid-al-adha", "Eid al-Adha", "Eid al-Adha", "eid", dates("2025-6-6", "2026-5-27", "2027-5-16", "2028-5-5", "2029-4-24", "2030-4-13", "2031-4-2", "2032-3-22", "2033-3-12", "2034-3-1", "2035-2-19", "2036-2-8", "2037-1-27", "2038-1-16", "2039-1-5", "2039-12-26", "2040-12-15")),
         Holiday("boze-narodzenie-wigilia", "Wigilia Bożego Narodzenia", "Christmas Eve", "christmas", Rule.Fixed(12, 24)),
         Holiday("boze-narodzenie", "Boże Narodzenie", "Christmas", "christmas", Rule.Fixed(12, 25)),
-        Holiday("chanuka", "Chanuka", "Hanukkah", "chanuka", Rule.Fixed(12, 25)),
+        Holiday("chanuka", "Chanuka", "Hanukkah", "chanuka", dates("2025-12-15", "2026-12-5", "2027-12-25", "2028-12-13", "2029-12-2", "2030-12-21", "2031-12-10", "2032-11-28", "2033-12-17", "2034-12-7", "2035-12-26", "2036-12-14", "2037-12-3", "2038-12-22", "2039-12-12", "2040-11-30")),
         Holiday("wielkanoc", "Wielkanoc", "Easter", "easter", Rule.FromEaster(0)),
-        Holiday("wnieb-stupa", "Wniebowstąpienie", "Good Friday", "easter", Rule.FromEaster(-2)),
+        Holiday("wielki-piatek", "Wielki Piątek", "Good Friday", "easter", Rule.FromEaster(-2)),
+        Holiday("wniebowstapienie", "Wniebowstąpienie", "Ascension Day", "easter", Rule.FromEaster(39)),
         Holiday("poniedzialek-wielkanoc", "Poniedziałek Wielkanocny", "Easter Monday", "easter", Rule.FromEaster(1)),
         Holiday("zeslanie-ducha", "Zesłanie Ducha Świętego", "Pentecost", "easter", Rule.FromEaster(49)),
+        Holiday("boze-cialo", "Boże Ciało", "Corpus Christi", "easter", Rule.FromEaster(60)),
     )
 
     private fun isLeap(y: Int) = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
@@ -105,6 +115,7 @@ object HolidayCalendar {
             when (h.rule) {
                 is Rule.Fixed -> dayOfYear(year, h.rule.month, h.rule.day) == target
                 is Rule.FromEaster -> dayOfYear(year, easter.first, easter.second) + h.rule.offsetDays == target
+                is Rule.Dates -> Triple(year, month, day) in h.rule.days
             }
         }
     }
