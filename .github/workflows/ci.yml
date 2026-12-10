@@ -8,8 +8,8 @@ jobs:
   core-and-api:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
@@ -22,8 +22,8 @@ jobs:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm install --legacy-peer-deps --no-audit --no-fund
@@ -37,18 +37,18 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
       # Obraz ubuntu-latest ma Android SDK (ANDROID_HOME), wiec android-actions/setup-android jest zbedny
       # i psul build (sdkmanager nie znajdowal pakietu `tools`).
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 9.4.1
       - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pioogle-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -57,12 +57,12 @@ jobs:
   android-smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 9.4.1
       - name: Jednorazowy klucz tylko do testu (to NIE jest klucz wydan)
