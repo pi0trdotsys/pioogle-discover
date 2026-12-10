@@ -149,3 +149,31 @@ test("guessTopic: kolejność reguł wygrywa z kolejnością słów w tekście",
   // "science" jest sprawdzane przed "culture", choć "film" jest wcześniej w tekście.
   assert.equal(guessTopic("Nowy film o locie w kosmos", "other"), "science");
 });
+
+test("guessTopic: serwis tematyczny nie zmienia tematu przez jedno przypadkowe slowo", () => {
+  // Wczesniej "gra" => gaming, a "polski" => poland, choc to artykuly ze zrodel technologicznych.
+  assert.equal(guessTopic("Pamiętacie jeszcze ALLPlayera? Polski odtwarzacz multimedialny powraca", "tech"), "tech");
+  assert.equal(guessTopic("Jak działa gra w otwarte karty z klientem", "business"), "business");
+});
+
+test("guessTopic: dzial w adresie URL jest mocna wskazowka", () => {
+  const url = "https://www.telepolis.pl/rozrywka/telewizja-i-vod/gra-o-tron-zastapi-jona-snowa";
+  assert.equal(guessTopic("Gra o Tron zastąpi Jona Snowa kimś innym w nowym spin-offie", "tech", { url }), "culture");
+  assert.equal(guessTopic("Wynik", "tech", { url: "https://x.pl/sport/pilka-nozna/wynik" }), "sport");
+});
+
+test("guessTopic: kilka slow w tytule przebija domyslny temat zrodla", () => {
+  const title = "Mecz Ligi Mistrzów: bramka w ostatniej minucie";
+  assert.equal(guessTopic(title, "tech", { title }), "sport");
+});
+
+test("guessTopic: polskie litery i odmiana, krotkie skroty tylko jako cale slowa", () => {
+  assert.equal(guessTopic("Giełda w Warszawie: inflacja spada", "other"), "business");
+  assert.equal(guessTopic("Premier i Sejm o ustawie", "other"), "poland");
+  assert.equal(guessTopic("Maintain a stable pain", "other"), "other", "'ai' w środku słowa nie jest AI");
+  assert.equal(guessTopic("Nowy model AI od OpenAI", "other"), "tech");
+});
+
+test("guessTopic: gdy brak wskazowek i fallback other, zostaje other", () => {
+  assert.equal(guessTopic("Zwykły tekst bez słów kluczowych", "other"), "other");
+});

@@ -1,23 +1,126 @@
 import type { Article, Source, Topic } from "./types.ts";
 import { canonicalUrl, decodeEntities, hashId, stripHtml } from "./normalize.ts";
 
-const TOPIC_KEYWORDS: Record<Exclude<Topic, "other">, RegExp> = {
-  tech: /\b(ai|sztuczn\w+ inteligencj\w+|android|iphone|procesor|smartfon|linux|software|aplikacj\w+|cyber\w*|chip|gpu)\b/i,
-  gaming: /\b(gra|gry|games?|playstation|xbox|nintendo|steam|esport\w*)\b/i,
-  science: /\b(nauk\w+|badani\w+|kosmos|nasa|esa|odkry\w+|fizyk\w+|biolog\w+|space)\b/i,
-  business: /\b(gie[łl]d\w+|inflacj\w+|bank\w*|rynek|akcje|gospodar\w+|econom\w+|market)\b/i,
-  sport: /\b(mecz\w*|liga|piłk\w+|siatk\w+|tenis\w*|f1|football|nba)\b/i,
-  health: /\b(zdrowi\w+|lekarz\w*|choroba|szczepionk\w+|dieta|health)\b/i,
-  culture: /\b(film\w*|serial\w*|muzyk\w+|koncert\w*|książk\w+|ksiazk\w+|album)\b/i,
-  poland: /\b(polsk\w+|sejm|rząd|rzad|warszaw\w+|premier)\b/i,
-  world: /\b(wojn\w+|ukrain\w+|usa|chiny|ue|unia europejska|onz|nato)\b/i,
+/**
+ * Slowa kluczowe tematow. `stems` to poczatki wyrazow (dopasowanie z odmiana: "inteligencj" lapie "inteligencji"),
+ * `exact` to calkowite tokeny (krotkie skroty typu "ai", "ue", "f1", zeby nie lapac ich w srodku innych slow).
+ * Granice slow sa unicode'owe – `\b` w JS nie rozpoznaje polskich liter jako znakow slowa.
+ */
+interface Keywords {
+  stems: string[];
+  exact?: string[];
+}
+
+const TOPIC_KEYWORDS: Record<Exclude<Topic, "other">, Keywords> = {
+  tech: {
+    stems: ["sztuczn", "inteligencj", "android", "iphone", "procesor", "smartfon", "telefon", "laptop", "komputer", "linux", "windows",
+      "oprogramowan", "aplikacj", "cyberbezpiecz", "cyberatak", "haker", "chatgpt", "openai", "nvidia", "samsung", "xiaomi", "apple",
+      "microsoft", "software", "router", "algorytm", "chmur", "dron", "robot", "gadżet", "gadzet", "kart graficzn", "smartwatch"],
+    exact: ["ai", "ios", "gpu", "cpu", "chip", "amd", "intel", "5g", "wi-fi", "wifi", "pc"],
+  },
+  gaming: {
+    stems: ["playstation", "xbox", "nintendo", "esport", "gameplay", "gaming", "growy", "growa", "growe"],
+    exact: ["gier", "gry", "game", "games", "ps5", "ps4", "steam", "rpg", "fps", "dlc", "switch", "gta"],
+  },
+  science: {
+    stems: ["nauk", "badani", "kosm", "odkry", "fizyk", "biolog", "astronom", "planet", "teleskop", "ewolucj", "mózg", "mozg", "klimat"],
+    exact: ["nasa", "esa", "space", "dna", "cern"],
+  },
+  business: {
+    stems: ["giełd", "gield", "inflacj", "bank", "rynk", "akcj", "gospodar", "econom", "podatk", "kredyt", "inwest", "przychod", "zysk", "stock"],
+    exact: ["rynek", "market", "pln", "pkb"],
+  },
+  sport: {
+    stems: ["mecz", "liga", "piłk", "pilk", "siatk", "tenis", "olimp", "mistrzostw", "bramk", "trener", "żużel", "zuzel", "formuł", "formul"],
+    exact: ["f1", "football", "nba", "nhl"],
+  },
+  health: {
+    stems: ["zdrowi", "lekarz", "chorob", "szczepion", "diet", "leczeni", "szpital", "nowotwor", "medycyn", "witamin", "health"],
+    exact: ["rak"],
+  },
+  culture: {
+    stems: ["film", "serial", "muzyk", "koncert", "książk", "ksiazk", "album", "kino", "netflix", "hbo", "teatr", "wystaw", "spin-off", "aktor", "reżyser", "rezyser", "disney", "oscar", "festiwal", "komiks"],
+  },
+  poland: {
+    stems: ["sejm", "senat", "rząd", "rzad", "prezydent", "minister", "ministr", "polityk", "tusk", "nawrocki", "kaczyński", "warszaw"],
+    exact: ["premier", "ustawa", "ustawy", "ustawie"],
+  },
+  world: {
+    stems: ["wojn", "ukrain", "chin", "rosj", "izrael", "gaza", "trump", "putin", "biden", "iran", "unia europejsk"],
+    exact: ["usa", "ue", "onz", "nato"],
+  },
 };
 
-export function guessTopic(text: string, fallback: Topic): Topic {
-  for (const [topic, re] of Object.entries(TOPIC_KEYWORDS) as [Topic, RegExp][]) {
-    if (re.test(text)) return topic;
+const TOPIC_ORDER = Object.keys(TOPIC_KEYWORDS) as Exclude<Topic, "other">[];
+const WORD = "[\\p{L}\\p{N}]";
+
+function compile(k: Keywords): RegExp[] {
+  const stems = k.stems.map((s) => new RegExp(`(?<!${WORD})${escapeRe(s)}${WORD}*`, "iu"));
+  const exact = (k.exact ?? []).map((s) => new RegExp(`(?<!${WORD})${escapeRe(s)}(?!${WORD})`, "iu"));
+  return [...stems, ...exact];
+}
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const COMPILED = Object.fromEntries(TOPIC_ORDER.map((t) => [t, compile(TOPIC_KEYWORDS[t])])) as Record<Exclude<Topic, "other">, RegExp[]>;
+
+/** Segmenty adresu artykulu, ktore jednoznacznie wskazuja dzial serwisu (np. /sport/, /nauka/). */
+const URL_HINTS: [RegExp, Exclude<Topic, "other">][] = [
+  [/\/(sport|sports|pilka-nozna|siatkowka)(\/|-|$)/i, "sport"],
+  [/\/(nauka|science|kosmos)(\/|-|$)/i, "science"],
+  [/\/(gry|gaming|games|esport)(\/|-|$)/i, "gaming"],
+  [/\/(film|filmy|seriale|kultura|rozrywka|telewizja|muzyka|kino|popkultura)(\/|-|$)/i, "culture"],
+  [/\/(zdrowie|health|medycyna)(\/|-|$)/i, "health"],
+  [/\/(biznes|business|ekonomia|finanse|gielda)(\/|-|$)/i, "business"],
+  [/\/(swiat|world|zagranica)(\/|-|$)/i, "world"],
+  [/\/(polska|kraj|polityka)(\/|-|$)/i, "poland"],
+  [/\/(tech|technologia|technology|mobile|sprzet|nowe-technologie|oprogramowanie)(\/|-|$)/i, "tech"],
+];
+
+/** Punkty, ktore dostaje temat domyslny zrodla – serwis tematyczny ma przewage nad pojedynczym slowem w tekscie. */
+const SOURCE_PRIOR = 3;
+const URL_HINT_POINTS = 4;
+
+export interface TopicContext {
+  /** Sam tytul: slowo w tytule liczy sie podwojnie wzgledem slowa w streszczeniu. */
+  title?: string;
+  /** Adres artykulu – segment dzialu (np. /sport/) to mocna wskazowka. */
+  url?: string;
+}
+
+/**
+ * Wybiera temat przez punktowanie: kazde slowo kluczowe to 1 pkt (2, gdy jest w tytule), segment dzialu w adresie
+ * to 4 pkt, a temat domyslny zrodla dostaje 3 pkt zapasu. Dzieki temu artykul z serwisu technologicznego nie zmienia
+ * tematu przez jedno przypadkowe slowo ("gra", "polski"), ale wyrazna wskazowka (dzial w URL, kilka slow w tytule) go zmienia.
+ * Remis rozstrzyga temat domyslny, potem kolejnosc w `TOPIC_KEYWORDS`.
+ */
+export function guessTopic(text: string, fallback: Topic, ctx: TopicContext = {}): Topic {
+  const scores = new Map<Topic, number>();
+  const add = (t: Topic, n: number) => scores.set(t, (scores.get(t) ?? 0) + n);
+  if (fallback !== "other") add(fallback, SOURCE_PRIOR);
+  for (const topic of TOPIC_ORDER) {
+    for (const re of COMPILED[topic]) {
+      if (re.test(text)) add(topic, 1);
+      if (ctx.title && re.test(ctx.title)) add(topic, 1);
+    }
   }
-  return fallback;
+  if (ctx.url) {
+    for (const [re, topic] of URL_HINTS) {
+      if (re.test(ctx.url)) {
+        add(topic, URL_HINT_POINTS);
+        break;
+      }
+    }
+  }
+  let best: Topic = fallback;
+  let bestScore = 0;
+  const order: Topic[] = fallback !== "other" ? [fallback, ...TOPIC_ORDER.filter((t) => t !== fallback)] : TOPIC_ORDER;
+  for (const t of order) {
+    const s = scores.get(t) ?? 0;
+    if (s > bestScore) {
+      best = t;
+      bestScore = s;
+    }
+  }
+  return best;
 }
 
 function tag(block: string, name: string): string | undefined {
@@ -96,7 +199,7 @@ export function parseFeed(xml: string, source: Source, now: number = Date.now())
       summary,
       ...(imageUrl ? { imageUrl } : {}),
       publishedAt,
-      topic: guessTopic(`${title} ${summary}`, source.defaultTopic),
+      topic: guessTopic(`${title} ${summary}`, source.defaultTopic, { title, url }),
     });
   }
   return out;
