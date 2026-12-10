@@ -245,7 +245,7 @@ class OverlayService : Service() {
             return
         }
         thread {
-            val result = runCatching { FeedRepository.load(wanted) }
+            val result = runCatching { FeedRepository.load(wanted, fresh = mode == Mode.REFRESH) }
             main.post {
                 loading = false
                 refresh?.isRefreshing = false
@@ -375,6 +375,7 @@ class OverlayService : Service() {
         // Zapisujemy przed startem przegladarki, zeby artykul zniknal z listy juz przy
         // nastepnym odswiezeniu. Przy wylaczonym „ukryj przeczytane” jest to no-op.
         Prefs.markRead(url)
+        FeedRepository.onArticleOpened(url)
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addCategory(Intent.CATEGORY_BROWSABLE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

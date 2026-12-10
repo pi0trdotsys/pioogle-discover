@@ -195,6 +195,20 @@ object Prefs {
             putString("weights", o.toString())
         }
 
+    /** Czy ranking uczy sie z klikanych artykulow (profil zostaje na urzadzeniu). */
+    var personalize: Boolean
+        get() = prefs().getBoolean("personalize", true)
+        set(v) = edit { putBoolean("personalize", v) }
+
+    /** Nauczony profil zainteresowan. Zapis bez podbijania `revision` – zmienia sie przy kazdym kliknieciu. */
+    var profile: Profile
+        get() = Profile.fromJson(prefs().getString("profile", null))
+        set(v) = editQuiet { putString("profile", v.toJson()) }
+
+    fun resetProfile() {
+        edit { remove("profile") }
+    }
+
     /** Kompletny zrzut ustawien – podstawa eksportu JSON. */
     fun snapshot(): SettingsSnapshot = SettingsSnapshot(
         topics = topics,

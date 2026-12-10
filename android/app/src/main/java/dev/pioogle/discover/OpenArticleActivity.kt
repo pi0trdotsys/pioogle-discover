@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.glance.appwidget.updateAll
+import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.Prefs
 import dev.pioogle.discover.widget.NewsWidget
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,7 @@ class OpenArticleActivity : Activity() {
         if (url != null && url.startsWith("http")) {
             Prefs.init(this)
             Prefs.markRead(url)
+            FeedRepository.onArticleOpened(url, intent?.getStringExtra("sourceId"), intent?.getStringExtra("topic"))
             if (Prefs.hideRead) {
                 // Odswiezamy wszystkie widzety, zeby przeczytany artykul zniknal od razu.
                 // Pobieranie feedu nie jest potrzebne – cache w pamieci wystarczy, a `revision`

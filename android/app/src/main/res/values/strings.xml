@@ -68,7 +68,7 @@
     <string name="interval_min">%1$d min</string>
     <string name="lawn_title">How to connect the feed in Lawnchair</string>
     <string name="lawn_steps">1. In the app drawer, type /lawnchairdebug in the search bar.\n2. In Lawnchair settings (wrench icon), enable ignoring the feed whitelist.\n3. Settings → Home screen → turn on the feed and choose Pioogle Discover.\n4. Swipe right from the left edge of the home screen.</string>
-    <string name="version_footer">Pioogle Discover 0.16.0 beta</string>
+    <string name="version_footer">Pioogle Discover 0.17.0 beta</string>
     <string name="remove">Remove</string>
     <string name="add_title">Add your own RSS feed</string>
     <string name="add_sub">The address must start with https://. Articles are fetched by the phone, not by our server.</string>
@@ -104,4 +104,10 @@
     <string name="reason_often">You often read: %1$s</string>
     <string name="reason_covered">Covered by %1$d sources</string>
     <string name="reason_popular">Popular in your sources</string>
+    <string name="personalize_title">Personalization</string>
+    <string name="personalize_sub">The feed learns from the articles you open. The profile stays on this phone and is never sent anywhere.</string>
+    <string name="personalize_switch">Learn from my clicks</string>
+    <string name="personalize_none">Nothing learned yet. Open a few articles from the panel.</string>
+    <string name="personalize_top">Topics you read most: %1$s.</string>
+    <string name="personalize_reset">Forget what was learned</string>
 </resources>

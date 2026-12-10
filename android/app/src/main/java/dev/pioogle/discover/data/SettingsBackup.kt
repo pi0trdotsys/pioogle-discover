@@ -137,9 +137,9 @@ object SettingsBackup {
     }
 
     /** Wczytuje kanały z OPML. Pominie wpisy bez adresu i duplikaty. */
-    fun parseOpml(text: String): List<CustomSource> {
+    fun parseOpml(text: String, newParser: () -> XmlPullParser = { Xml.newPullParser() }): List<CustomSource> {
         val out = LinkedHashMap<String, CustomSource>()
-        val parser = Xml.newPullParser()
+        val parser = newParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setInput(StringReader(text))
         var event = parser.eventType

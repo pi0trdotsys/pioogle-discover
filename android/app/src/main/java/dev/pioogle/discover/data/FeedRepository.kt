@@ -115,8 +115,39 @@ object FeedRepository {
     private val customCache = HashMap<String, Pair<Long, List<Card>>>()
     private const val CUSTOM_TTL_MS = 5 * 60_000L
 
-    /** Zwraca do `limit` artykulow wg ustawien uzytkownika (tematy, jezyk, zrodla, wlasne RSS). Wywoluj z watku w tle. */
-    fun load(limit: Int = 20): List<Card> {
+    /** Ile pozycji prosimy serwer naraz (serwer pozwala do 200 w sumie, patrz FEED_POOL w API). */
+    private const val API_PAGE = 40
+    private const val SESSION_TTL_MS = 2 * 60_000L
+
+    /**
+     * Strony z API pobrane w tej sesji. Kolejne `load()` z wiekszym limitem dociagaja tylko nowe strony
+     * (`offset`), zamiast pobierac od nowa wszystko, co juz mamy.
+     */
+    private class ApiSession(val key: String, val createdAt: Long) {
+        val cards = ArrayList<Card>()
+        var nextOffset: Int? = 0
+    }
+    private val apiLock = Any()
+    private var session: ApiSession? = null
+
+    /** sourceId i temat po adresie – zeby klikniecie z panelu dalo sygnal do profilu bez zmiany sygnatur. */
+    private val recent = object : LinkedHashMap<String, Pair<String, String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, String>>?) = size > 800
+    }
+
+    /** Wywolaj po otwarciu artykulu: uczy profil na urzadzeniu (jesli personalizacja wlaczona). */
+    fun onArticleOpened(url: String, sourceId: String? = null, topic: String? = null) {
+        if (!Prefs.personalize) return
+        val meta = if (sourceId != null && topic != null) sourceId to topic else synchronized(recent) { recent[url] }
+        if (meta == null) return
+        Prefs.profile = Personalization.recordClick(Prefs.profile, topic = meta.second, sourceId = meta.first, now = System.currentTimeMillis())
+    }
+
+    /**
+     * Zwraca do `limit` artykulow wg ustawien uzytkownika (tematy, jezyk, zrodla, wlasne RSS). Wywoluj z watku w tle.
+     * `fresh = true` porzuca pobrane wczesniej strony (pull-to-refresh), tak by nowe artykuly trafily na gore.
+     */
+    fun load(limit: Int = 20, fresh: Boolean = false): List<Card> {
         val lang = Prefs.language
         val disabled = Prefs.disabledSources
         val topics = Prefs.topics
@@ -133,14 +164,15 @@ object FeedRepository {
         val customCards = mutableListOf<Card>()
 
         val workers = mutableListOf<Thread>()
+        val muted = Prefs.mutedWords
         if (callApi) workers += thread {
             try {
-                val allTopics = topics.size >= Prefs.ALL_TOPICS.size
-                val apiLimit = if (allTopics) minOf(200, limit + 10) else 200
-                val q = StringBuilder("${BuildConfig.API_BASE}/v1/feed?limit=$apiLimit")
-                if (lang != "all") q.append("&lang=$lang")
-                if (disabled.isNotEmpty() && remote.isNotEmpty()) q.append("&sources=").append(enabledRemote.joinToString(",") { it.id })
-                api = fetchApi(q.toString(), names)
+                val sourcesParam = if (disabled.isNotEmpty() && remote.isNotEmpty()) enabledRemote.joinToString(",") { it.id } else ""
+                // Tyle kart z API (po filtrach tematow i slow) potrzebujemy, zanim przestaniemy dociagac strony.
+                val need = limit + 10
+                api = apiCards(lang, sourcesParam, names, fresh, need) { c ->
+                    c.topic in topics && muted.none { w -> c.title.contains(w, ignoreCase = true) }
+                }
             } catch (e: Exception) {
                 apiError = e
             }
@@ -155,16 +187,58 @@ object FeedRepository {
 
         if (callApi && apiError != null && customs.isEmpty()) throw apiError!!
 
-        val muted = Prefs.mutedWords
         // Wagi zrodla: uzytkownik moze podbic lub obnizyc ranking wybranego serwisu (0.5 – 2.0).
         val weights = Prefs.sourceWeights
-        return (api + customCards)
+        val now = System.currentTimeMillis()
+        val profile = if (Prefs.personalize) Personalization.decayed(Prefs.profile, now) else Profile()
+        val merged = (api + customCards)
             .filter { it.topic in topics }
             .filter { card -> muted.none { w -> card.title.contains(w, ignoreCase = true) } }
             .distinctBy { it.url }
-            .sortedByDescending { it.score * (weights[it.sourceId] ?: 1f) }
+            .map { c ->
+                val own = Personalization.multiplier(profile, c.topic, c.sourceId)
+                val reason = Personalization.reason(profile, c.topic, c.sourceId, c.source) ?: c.reason
+                c.copy(score = c.score * own * (weights[c.sourceId] ?: 1f), reason = reason)
+            }
+            .sortedByDescending { it.score }
             .take(limit)
+        synchronized(recent) { merged.forEach { recent[it.url] = it.sourceId to it.topic } }
+        return merged
     }
+
+    /**
+     * Zwraca karty z API z biezacej sesji, dociagajac kolejne strony, az bedzie ich `need` (po `accept`) albo serwer
+     * powie, ze to koniec. Blad na kolejnej stronie nie psuje tego, co juz mamy; blad pierwszej strony leci wyzej.
+     */
+    private fun apiCards(lang: String, sourcesParam: String, names: Map<String, String>, fresh: Boolean, need: Int, accept: (Card) -> Boolean): List<Card> =
+        synchronized(apiLock) {
+            val now = System.currentTimeMillis()
+            val key = "$lang|$sourcesParam"
+            var s = session
+            if (fresh || s == null || s.key != key || now - s.createdAt > SESSION_TTL_MS) {
+                s = ApiSession(key, now)
+                session = s
+            }
+            var failure: Exception? = null
+            while (s.nextOffset != null && s.cards.count(accept) < need) {
+                val offset = s.nextOffset!!
+                val q = StringBuilder("${BuildConfig.API_BASE}/v1/feed?limit=$API_PAGE&offset=$offset")
+                if (lang != "all") q.append("&lang=$lang")
+                if (sourcesParam.isNotEmpty()) q.append("&sources=").append(sourcesParam)
+                try {
+                    val (cards, next) = fetchApi(q.toString(), names)
+                    val known = s.cards.map { it.id }.toHashSet()
+                    s.cards += cards.filter { it.id !in known }
+                    s.nextOffset = next
+                } catch (e: Exception) {
+                    failure = e
+                    break
+                }
+            }
+            if (failure != null && s.cards.isEmpty()) throw failure
+            s.cards.toList()
+        }
+
 
     /**
      * Wymusza ponowne pobranie wlasnych kanalow RSS przy najblizszym `load()`.
@@ -173,19 +247,24 @@ object FeedRepository {
      */
     fun invalidate() {
         synchronized(customCache) { customCache.clear() }
+        synchronized(apiLock) { session = null }
     }
 
     /** Czysci pamieci podreczne pobieranych kanalow (uzywane przez „Wyczysc cache”). */
     fun clearCaches() {
         synchronized(customCache) { customCache.clear() }
         SourcesRepository.clear()
+        synchronized(apiLock) { session = null }
     }
 
-    private fun fetchApi(url: String, names: Map<String, String>): List<Card> {
+    /** Zwraca karty i `nextOffset` (null = serwer nie ma wiecej). */
+    private fun fetchApi(url: String, names: Map<String, String>): Pair<List<Card>, Int?> {
         var text = ""
         httpGet(url) { text = it.bufferedReader().readText() }
-        val items = JSONObject(text).getJSONArray("items")
-        return (0 until items.length()).map { i ->
+        val root = JSONObject(text)
+        val items = root.getJSONArray("items")
+        val next = if (root.isNull("nextOffset")) null else root.optInt("nextOffset", -1).takeIf { it >= 0 }
+        val cards = (0 until items.length()).map { i ->
             val item = items.getJSONObject(i)
             val a = item.getJSONObject("article")
             val reasons = item.optJSONArray("reasons")
@@ -203,6 +282,7 @@ object FeedRepository {
                 score = item.optDouble("score", 0.0),
             )
         }
+        return cards to next
     }
 
     private fun loadCustom(cs: CustomSource): List<Card> {

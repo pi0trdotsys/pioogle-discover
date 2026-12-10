@@ -389,7 +389,8 @@ private fun CarouselPage(r: Row2, theme: DayTheme) {
     // temu wylaczenie funkcji nie zmienia dzialania otwierania artykulow nawet o jotę.
     val open = runCatching {
         if (Prefs.hideRead) {
-            actionStartActivity(Intent(context, OpenArticleActivity::class.java).setData(Uri.parse(r.card.url)))
+            actionStartActivity(Intent(context, OpenArticleActivity::class.java).setData(Uri.parse(r.card.url))
+                .putExtra("sourceId", r.card.sourceId).putExtra("topic", r.card.topic))
         } else {
             actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.card.url)))
         }

@@ -1,0 +1,64 @@
+name: Release
+
+# Wydanie powstaje po wypchnieciu tagu, np. `git tag v0.17.0-beta && git push origin v0.17.0-beta`.
+# Wymaga sekretow repozytorium opisanych w docs/RELEASE.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sprawdz sekrety podpisu
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in KS PW AL KP; do
+            if [ -z "${!v}" ]; then echo "::error::Brak sekretu podpisu ($v). Zobacz docs/RELEASE.md"; exit 1; fi
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.4.1
+
+      - name: Odtworz keystore
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Testy i build wydania
+        env:
+          PIOOGLE_KEYSTORE: ${{ runner.temp }}/release.jks
+          PIOOGLE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PIOOGLE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PIOOGLE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
+
+      - name: Nazwij plik i zweryfikuj podpis
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "pioogle-discover-${GITHUB_REF_NAME}.apk"
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "pioogle-discover-${GITHUB_REF_NAME}.apk"
+
+      - name: Opublikuj wydanie
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=""
+          case "$GITHUB_REF_NAME" in *beta*|*alpha*|*rc*) flags="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" "pioogle-discover-${GITHUB_REF_NAME}.apk" \
+            --repo "$GITHUB_REPOSITORY" --title "Pioogle Discover ${GITHUB_REF_NAME#v}" --generate-notes $flags

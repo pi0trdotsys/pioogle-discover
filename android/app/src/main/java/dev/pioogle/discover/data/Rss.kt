@@ -28,8 +28,17 @@ object Rss {
 
     private val imgRegex = Regex("<img[^>]+src\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
 
-    fun parse(input: InputStream, source: CustomSource, now: Long = System.currentTimeMillis()): List<Card> {
-        val p = Xml.newPullParser()
+    /**
+     * `newParser` i `cleaner` da sie podmienic w testach jednostkowych na JVM (tam android.jar to atrapy).
+     */
+    fun parse(
+        input: InputStream,
+        source: CustomSource,
+        now: Long = System.currentTimeMillis(),
+        newParser: () -> XmlPullParser = { Xml.newPullParser() },
+        cleaner: (String?) -> String = ::clean,
+    ): List<Card> {
+        val p = newParser()
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         p.setInput(input, null)
 
@@ -43,7 +52,7 @@ object Rss {
                 val img = image ?: imgRegex.find(body)?.groupValues?.get(1)
                 out += Card(
                     id = "c" + url.hashCode().toUInt().toString(16),
-                    title = clean(title),
+                    title = cleaner(title),
                     url = url,
                     source = source.name,
                     sourceId = source.id,

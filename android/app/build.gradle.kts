@@ -11,11 +11,36 @@ android {
         applicationId = "dev.pioogle.discover"
         minSdk = 26
         targetSdk = 34
-        versionCode = 24
-        versionName = "0.16.0"
+        versionCode = 25
+        versionName = "0.17.0"
         // Adres Edge API (workers/api). Lokalnie: -PpioogleApi=http://10.0.2.2:8787
         val api = (project.findProperty("pioogleApi") as String?) ?: "https://pioogle-api.pioogle.workers.dev"
         buildConfigField("String", "API_BASE", "\"$api\"")
+    }
+    // Podpis wydania: klucz i hasla z zmiennych srodowiskowych (CI) albo z -P... (lokalnie). Nigdy z repo.
+    // Bez klucza `assembleRelease` daje niepodpisany APK – celowo nie podpisujemy kluczem debug, zeby przypadkiem
+    // nie wydac pliku, ktorego pozniej nie da sie zaktualizowac wlasciwym kluczem.
+    val keystorePath = (System.getenv("PIOOGLE_KEYSTORE") ?: project.findProperty("pioogleKeystore") as String?)
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("PIOOGLE_KEYSTORE_PASSWORD") ?: project.findProperty("pioogleKeystorePassword") as String?
+                keyAlias = System.getenv("PIOOGLE_KEY_ALIAS") ?: project.findProperty("pioogleKeyAlias") as String?
+                keyPassword = System.getenv("PIOOGLE_KEY_PASSWORD") ?: project.findProperty("pioogleKeyPassword") as String?
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
     buildFeatures {
         aidl = true
@@ -40,6 +65,11 @@ dependencies {
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.7.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Testy jednostkowe na JVM. android.jar w testach to atrapy, wiec org.json i XmlPullParser dostarczamy prawdziwe.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
 }
 
 /**

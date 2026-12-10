@@ -61,6 +61,7 @@ import dev.pioogle.discover.R
 import dev.pioogle.discover.data.CustomSource
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
+import dev.pioogle.discover.data.Personalization
 import dev.pioogle.discover.data.Prefs
 import dev.pioogle.discover.data.SettingsBackup
 import dev.pioogle.discover.data.SourceInfo
@@ -193,6 +194,8 @@ fun SettingsScreen(
     var mutedInput by remember { mutableStateOf("") }
     var feedLimit by remember { mutableStateOf(Prefs.feedLimit) }
     var hideRead by remember { mutableStateOf(Prefs.hideRead) }
+    var personalize by remember { mutableStateOf(Prefs.personalize) }
+    var profileTopics by remember { mutableStateOf(Personalization.topTopics(Prefs.profile)) }
     var readCount by remember { mutableStateOf(Prefs.readCount()) }
     var weights by remember { mutableStateOf(Prefs.sourceWeights) }
     var cacheBusy by remember { mutableStateOf(false) }
@@ -478,6 +481,27 @@ fun SettingsScreen(
                 ) { Text(stringResource(R.string.read_clear)) }
             }
 
+            Section(stringResource(R.string.personalize_title), stringResource(R.string.personalize_sub)) {
+                SettingSwitch(stringResource(R.string.personalize_switch), personalize) {
+                    personalize = it
+                    Prefs.personalize = it
+                }
+                val topicNames = profileTopics.map { t -> Prefs.TOPIC_RES[t]?.let { id -> stringResource(id) } ?: t }
+                Text(
+                    if (profileTopics.isEmpty()) stringResource(R.string.personalize_none)
+                    else stringResource(R.string.personalize_top, topicNames.joinToString(", ")),
+                    fontSize = 13.sp,
+                    color = cs.onSurfaceVariant,
+                )
+                Button(
+                    enabled = profileTopics.isNotEmpty(),
+                    onClick = {
+                        Prefs.resetProfile()
+                        profileTopics = emptyList()
+                    },
+                ) { Text(stringResource(R.string.personalize_reset)) }
+            }
+
             Section(stringResource(R.string.limit_title), stringResource(R.string.limit_sub)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(20, 50, 100).forEach { n ->
@@ -548,6 +572,8 @@ fun SettingsScreen(
                         muted = emptySet()
                         feedLimit = 100
                         hideRead = false
+                        personalize = true
+                        profileTopics = emptyList()
                         readCount = Prefs.readCount()
                         weights = emptyMap()
                         onThemeMode("system")
