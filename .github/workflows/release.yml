@@ -40,8 +40,11 @@ jobs:
       - name: Odtworz keystore
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        # Sekret ustawiony z PowerShella konczy sie \r\n; base64 -d odrzuca \r, wiec wycinamy biale znaki.
-        run: printf %s "$KS" | tr -d '\r\n\t ' | base64 -d > "$RUNNER_TEMP/release.jks"
+        # Sekret ustawiony z PowerShella moze miec na poczatku BOM, a na koncu CRLF (base64 -d odrzuca oba),
+        # wiec zostawiamy tylko znaki alfabetu base64.
+        run: |
+          printf %s "$KS" | tr -cd 'A-Za-z0-9+/=' | base64 -d > "$RUNNER_TEMP/release.jks"
+          test "$(stat -c %s "$RUNNER_TEMP/release.jks")" -gt 1000 || { echo "::error::Keystore po dekodowaniu jest za maly"; exit 1; }
 
       - name: Testy i build wydania
         env:
