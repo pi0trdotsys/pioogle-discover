@@ -48,11 +48,20 @@ jobs:
 
       - name: Testy i build wydania
         env:
-          PIOOGLE_KEYSTORE: ${{ runner.temp }}/release.jks
-          PIOOGLE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          PIOOGLE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          PIOOGLE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
+          RAW_STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RAW_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RAW_KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        # Sekrety ustawione z PowerShella maja na koncu CRLF (i ewentualnie BOM) – to byl powod bledu
+        # "keystore password was incorrect". Zostawiamy tylko znaki dozwolone w haslach/aliasie z docs/RELEASE.md.
+        run: |
+          clean() { printf %s "$1" | tr -cd 'A-Za-z0-9._-'; }
+          export PIOOGLE_KEYSTORE="$RUNNER_TEMP/release.jks"
+          export PIOOGLE_KEYSTORE_PASSWORD="$(clean "$RAW_STORE_PW")"
+          export PIOOGLE_KEY_ALIAS="$(clean "$RAW_ALIAS")"
+          export PIOOGLE_KEY_PASSWORD="$(clean "$RAW_KEY_PW")"
+          keytool -list -keystore "$PIOOGLE_KEYSTORE" -storepass "$PIOOGLE_KEYSTORE_PASSWORD" -alias "$PIOOGLE_KEY_ALIAS" > /dev/null \
+            || { echo "::error::Nie da sie otworzyc keystore z podanych sekretow (haslo/alias)"; exit 1; }
+          gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
 
       - name: Nazwij plik i zweryfikuj podpis
         run: |
