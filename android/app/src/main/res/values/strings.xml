@@ -68,7 +68,7 @@
     <string name="interval_min">%1$d min</string>
     <string name="lawn_title">How to connect the feed in Lawnchair</string>
     <string name="lawn_steps">1. In the app drawer, type /lawnchairdebug in the search bar.\n2. In Lawnchair settings (wrench icon), enable ignoring the feed whitelist.\n3. Settings → Home screen → turn on the feed and choose Pioogle Discover.\n4. Swipe right from the left edge of the home screen.</string>
-    <string name="version_footer">Pioogle Discover 0.17.0 beta</string>
+    <string name="version_footer">Pioogle Discover 0.18.0 beta</string>
     <string name="remove">Remove</string>
     <string name="add_title">Add your own RSS feed</string>
     <string name="add_sub">The address must start with https://. Articles are fetched by the phone, not by our server.</string>
@@ -110,4 +110,23 @@
     <string name="personalize_none">Nothing learned yet. Open a few articles from the panel.</string>
     <string name="personalize_top">Topics you read most: %1$s.</string>
     <string name="personalize_reset">Forget what was learned</string>
+    <string name="update_title">App updates</string>
+    <string name="update_sub">Installed version: %1$s. New versions come from the project\'s GitHub Releases.</string>
+    <string name="update_available">New version available: %1$s</string>
+    <string name="update_up_to_date">You have the latest version.</string>
+    <string name="update_install">Download and install</string>
+    <string name="update_check_now">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_auto">Check automatically and notify me</string>
+    <string name="update_privacy">The only request is to GitHub (public release list), without any personal data. Android installs the file only if it has the same signature as this app.</string>
+    <string name="update_allow_notifications">Allow update notifications</string>
+    <string name="update_check_failed">Couldn\'t check for updates. Check your connection.</string>
+    <string name="update_download_failed">Download or install failed. Check your connection and try again.</string>
+    <string name="update_installing">Downloaded. Confirm the installation in the system window.</string>
+    <string name="update_allow_install">Allow installing apps from Pioogle on the screen that just opened, then tap the button again.</string>
+    <string name="update_install_conflict">Installation rejected: the installed version has a different signature. Uninstall it once, then install the new one.</string>
+    <string name="update_install_failed">Installation failed.</string>
+    <string name="update_channel">App updates</string>
+    <string name="update_notif_title">Update available</string>
+    <string name="update_notif_text">Pioogle Discover %1$s is ready to download.</string>
 </resources>

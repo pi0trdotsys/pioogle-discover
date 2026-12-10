@@ -44,3 +44,19 @@ cd android; gradle :app:assembleRelease
 ```
 
 Bez tych zmiennych `assembleRelease` daje **niepodpisany** APK (celowo – nie podpisujemy wydań kluczem debug).
+
+## Aktualizacje z poziomu aplikacji
+
+Aplikacja sama sprawdza wydania (`api.github.com/repos/pi0trdotsys/pioogle-discover/releases`, także pre-release) co ok. 12 h
+(WorkManager) i przy otwarciu ustawień. Gdy tag jest nowszy od zainstalowanej wersji, pokazuje powiadomienie (raz na wersję)
+i kartę „Aktualizacje aplikacji” z przyciskiem „Pobierz i zainstaluj”.
+
+- **Wydanie musi mieć plik `.apk`** z adresu `https://github.com/<repo>/releases/download/...` – inne adresy aplikacja odrzuca.
+  Workflow `release.yml` robi to sam.
+- **Wersja = tag.** Porównywane są liczby `MAJOR.MINOR.PATCH` z tagu (`v0.18.0-beta` → `0.18.0`) z `versionName` w `build.gradle.kts`,
+  więc przed tagiem podbij `versionName` (i `versionCode`). Przyrostki `-beta`/`-rc` są ignorowane.
+- **Bezpieczeństwo:** plik jest sprawdzany po rozmiarze i SHA-256 (gdy GitHub go podaje), a Android i tak zainstaluje go tylko
+  przy takim samym podpisie jak obecna aplikacja. Pierwsza wersja podpisana kluczem wydania (0.17.0-beta) może aktualizować się
+  tylko do wersji podpisanych tym samym kluczem; starsze buildy debug trzeba odinstalować ręcznie.
+- **Uprawnienia:** „Instaluj nieznane aplikacje” dla Pioogle (aplikacja otwiera ten ekran sama) i powiadomienia (Android 13+).
+- Wyłączenie: przełącznik „Sprawdzaj automatycznie i powiadamiaj” w ustawieniach; ręczne sprawdzanie zostaje.

@@ -195,6 +195,30 @@ object Prefs {
             putString("weights", o.toString())
         }
 
+    /** Czy aplikacja sama sprawdza GitHub Releases (co ok. 12 h) i powiadamia o nowej wersji. */
+    var autoUpdateCheck: Boolean
+        get() = prefs().getBoolean("autoUpdateCheck", true)
+        set(v) = editQuiet { putBoolean("autoUpdateCheck", v) }
+
+    /** Ostatnio pobrane wydanie (JSON z [dev.pioogle.discover.update.ReleaseInfo]) i czas sprawdzenia. */
+    var updateInfo: String?
+        get() = prefs().getString("updateInfo", null)
+        set(v) = editQuiet { if (v == null) remove("updateInfo") else putString("updateInfo", v) }
+
+    var updateCheckedAt: Long
+        get() = prefs().getLong("updateCheckedAt", 0L)
+        set(v) = editQuiet { putLong("updateCheckedAt", v) }
+
+    /** Tag wersji, o ktorej juz powiadomilismy – zeby nie powtarzac powiadomienia co 12 h. */
+    var lastNotifiedTag: String?
+        get() = prefs().getString("lastNotifiedTag", null)
+        set(v) = editQuiet { if (v == null) remove("lastNotifiedTag") else putString("lastNotifiedTag", v) }
+
+    /** Czy juz poprosilismy o zgode na powiadomienia (pytamy raz, bez natretnosci). */
+    var askedNotifications: Boolean
+        get() = prefs().getBoolean("askedNotifications", false)
+        set(v) = editQuiet { putBoolean("askedNotifications", v) }
+
     /** Czy ranking uczy sie z klikanych artykulow (profil zostaje na urzadzeniu). */
     var personalize: Boolean
         get() = prefs().getBoolean("personalize", true)

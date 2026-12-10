@@ -16,7 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.glance.appwidget.updateAll
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkManager
+import androidx.activity.result.contract.ActivityResultContracts
 import dev.pioogle.discover.data.Prefs
+import dev.pioogle.discover.update.UpdateCheckWorker
+import dev.pioogle.discover.update.UpdateNotifications
 import dev.pioogle.discover.ui.PioogleTheme
 import dev.pioogle.discover.ui.SettingsScreen
 import dev.pioogle.discover.widget.NewsWidget
@@ -51,6 +54,13 @@ class MainActivity : ComponentActivity() {
                     onDynamicColors = { dynamicColors = it; Prefs.dynamicColors = it },
                 )
             }
+        }
+
+        // Sprawdzanie aktualizacji w tle (co ok. 12 h) + jednorazowa prosba o zgode na powiadomienia (Android 13+).
+        UpdateCheckWorker.schedule(applicationContext)
+        if (Prefs.autoUpdateCheck && !Prefs.askedNotifications && !UpdateNotifications.hasPermission(this)) {
+            Prefs.askedNotifications = true
+            registerForActivityResult(ActivityResultContracts.RequestPermission()) { }.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
 
         // Automatyczne odswieżanie widżetu (WorkManager, okres min. 15 min).

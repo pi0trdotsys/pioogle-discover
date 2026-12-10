@@ -1,0 +1,136 @@
+package dev.pioogle.discover.ui
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.pioogle.discover.BuildConfig
+import dev.pioogle.discover.R
+import dev.pioogle.discover.data.Prefs
+import dev.pioogle.discover.update.UpdateCheckWorker
+import dev.pioogle.discover.update.UpdateNotifications
+import dev.pioogle.discover.update.Updater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Sekcja „Aktualizacje”: sprawdzanie GitHub Releases, pobranie i instalacja nowej wersji, ustawienia powiadomien. */
+@Composable
+fun UpdateSection() {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var info by remember { mutableStateOf(Updater.available()) }
+    var checking by remember { mutableStateOf(false) }
+    var upToDate by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var auto by remember { mutableStateOf(Prefs.autoUpdateCheck) }
+    var notifGranted by remember { mutableStateOf(UpdateNotifications.hasPermission(ctx)) }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifGranted = it }
+
+    fun check() {
+        if (checking) return
+        scope.launch {
+            checking = true
+            message = null
+            val r = runCatching { withContext(Dispatchers.IO) { Updater.checkAndStore() } }
+            checking = false
+            r.onSuccess {
+                info = Updater.available()
+                upToDate = info == null
+                if (info == null) UpdateNotifications.cancel(ctx)
+            }.onFailure { message = ctx.getString(R.string.update_check_failed) }
+        }
+    }
+
+    // Przy otwarciu ustawien odswiezamy informacje po cichu, jesli sa starsze niz godzina.
+    LaunchedEffect(Unit) { if (Prefs.autoUpdateCheck && Updater.isStale()) check() }
+
+    fun install(release: dev.pioogle.discover.update.ReleaseInfo) {
+        if (busy) return
+        if (!Updater.canInstall(ctx)) {
+            message = ctx.getString(R.string.update_allow_install)
+            Updater.openInstallSettings(ctx)
+            return
+        }
+        scope.launch {
+            busy = true
+            progress = 0f
+            message = null
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val file = Updater.download(ctx, release) { done, total ->
+                        progress = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
+                    }
+                    Updater.install(ctx, file)
+                }
+            }
+            busy = false
+            progress = null
+            message = result.fold(
+                onSuccess = { ctx.getString(R.string.update_installing) },
+                onFailure = { ctx.getString(R.string.update_download_failed) },
+            )
+        }
+    }
+
+    Section(stringResource(R.string.update_title), stringResource(R.string.update_sub, BuildConfig.VERSION_NAME)) {
+        val release = info
+        if (release != null) {
+            Text(
+                stringResource(R.string.update_available, release.tag.removePrefix("v")),
+                color = cs.primary, fontSize = 16.sp,
+            )
+            val notes = release.body.replace(Regex("[#*`]"), "").trim().take(400)
+            if (notes.isNotBlank()) Text(notes, color = cs.onSurfaceVariant, fontSize = 13.sp)
+            Button(enabled = !busy, onClick = { install(release) }) {
+                val mb = if (release.apkSize > 0) " (%.1f MB)".format(release.apkSize / 1048576.0) else ""
+                Text(stringResource(R.string.update_install) + mb)
+            }
+            progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+            if (busy && progress == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        } else if (upToDate) {
+            Text(stringResource(R.string.update_up_to_date), color = cs.onSurfaceVariant, fontSize = 14.sp)
+        }
+        message?.let { Text(it, color = cs.onSurfaceVariant, fontSize = 13.sp) }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(enabled = !checking && !busy, onClick = { check() }) {
+                Text(stringResource(if (checking) R.string.update_checking else R.string.update_check_now))
+            }
+        }
+        SettingSwitch(stringResource(R.string.update_auto), auto) {
+            auto = it
+            Prefs.autoUpdateCheck = it
+            UpdateCheckWorker.schedule(ctx)
+        }
+        Text(stringResource(R.string.update_privacy), color = cs.onSurfaceVariant, fontSize = 12.sp)
+        if (auto && !notifGranted && Build.VERSION.SDK_INT >= 33) {
+            TextButton(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                Text(stringResource(R.string.update_allow_notifications))
+            }
+        }
+    }
+}

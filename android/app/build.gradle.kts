@@ -11,11 +11,14 @@ android {
         applicationId = "dev.pioogle.discover"
         minSdk = 26
         targetSdk = 34
-        versionCode = 25
-        versionName = "0.17.0"
+        versionCode = 26
+        versionName = "0.18.0"
         // Adres Edge API (workers/api). Lokalnie: -PpioogleApi=http://10.0.2.2:8787
         val api = (project.findProperty("pioogleApi") as String?) ?: "https://pioogle-api.pioogle.workers.dev"
         buildConfigField("String", "API_BASE", "\"$api\"")
+        // Repozytorium, z ktorego aplikacja bierze aktualizacje (GitHub Releases).
+        val repo = (project.findProperty("pioogleRepo") as String?) ?: "pi0trdotsys/pioogle-discover"
+        buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
     }
     // Podpis wydania: klucz i hasla z zmiennych srodowiskowych (CI) albo z -P... (lokalnie). Nigdy z repo.
     // Bez klucza `assembleRelease` daje niepodpisany APK – celowo nie podpisujemy kluczem debug, zeby przypadkiem

@@ -68,7 +68,7 @@
     <string name="interval_min">%1$d min</string>
     <string name="lawn_title">Jak podpiąć feed w Lawnchair</string>
     <string name="lawn_steps">1. W szufladzie aplikacji wpisz w wyszukiwarce /lawnchairdebug.\n2. W ustawieniach Lawnchair (ikona klucza) włącz ignorowanie białej listy feedu.\n3. Ustawienia → Ekran główny → włącz feed i wybierz Pioogle Discover.\n4. Przesuń palcem w prawo od lewej krawędzi ekranu głównego.</string>
-    <string name="version_footer">Pioogle Discover 0.17.0 beta</string>
+    <string name="version_footer">Pioogle Discover 0.18.0 beta</string>
     <string name="remove">Usuń</string>
     <string name="add_title">Dodaj własny kanał RSS</string>
     <string name="add_sub">Adres musi zaczynać się od https://. Artykuły pobiera telefon, bez naszego serwera.</string>
@@ -110,4 +110,23 @@
     <string name="personalize_none">Jeszcze nic nie wiem. Otwórz kilka artykułów z panelu.</string>
     <string name="personalize_top">Najczęściej czytane tematy: %1$s.</string>
     <string name="personalize_reset">Zapomnij, czego się nauczyłem</string>
+    <string name="update_title">Aktualizacje aplikacji</string>
+    <string name="update_sub">Zainstalowana wersja: %1$s. Nowe wersje pochodzą z wydań projektu na GitHubie.</string>
+    <string name="update_available">Dostępna nowa wersja: %1$s</string>
+    <string name="update_up_to_date">Masz najnowszą wersję.</string>
+    <string name="update_install">Pobierz i zainstaluj</string>
+    <string name="update_check_now">Sprawdź aktualizacje</string>
+    <string name="update_checking">Sprawdzanie…</string>
+    <string name="update_auto">Sprawdzaj automatycznie i powiadamiaj</string>
+    <string name="update_privacy">Jedyne zapytanie idzie do GitHuba (publiczna lista wydań), bez żadnych danych osobowych. Android zainstaluje plik tylko wtedy, gdy ma ten sam podpis co ta aplikacja.</string>
+    <string name="update_allow_notifications">Zezwól na powiadomienia o aktualizacjach</string>
+    <string name="update_check_failed">Nie udało się sprawdzić aktualizacji. Sprawdź połączenie.</string>
+    <string name="update_download_failed">Nie udało się pobrać lub zainstalować. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="update_installing">Pobrano. Potwierdź instalację w oknie systemu.</string>
+    <string name="update_allow_install">Zezwól na instalowanie aplikacji z Pioogle na otwartym ekranie, a potem dotknij przycisku ponownie.</string>
+    <string name="update_install_conflict">Instalacja odrzucona: zainstalowana wersja ma inny podpis. Odinstaluj ją raz, a potem zainstaluj nową.</string>
+    <string name="update_install_failed">Instalacja się nie powiodła.</string>
+    <string name="update_channel">Aktualizacje aplikacji</string>
+    <string name="update_notif_title">Dostępna aktualizacja</string>
+    <string name="update_notif_text">Pioogle Discover %1$s jest gotowy do pobrania.</string>
 </resources>

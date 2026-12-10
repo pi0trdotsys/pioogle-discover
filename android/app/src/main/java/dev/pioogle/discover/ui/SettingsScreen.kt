@@ -128,7 +128,7 @@ private fun Logo() {
 }
 
 @Composable
-private fun Section(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
+internal fun Section(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
         color = cs.surfaceContainer.copy(alpha = 0.72f),
@@ -161,7 +161,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 /** Wiersz „etykieta + przełącznik” – używany w sekcjach ustawień. */
 @Composable
-private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -294,6 +294,8 @@ fun SettingsScreen(
                 stringResource(R.string.settings_intro),
                 color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp),
             )
+
+            UpdateSection()
 
             if (!canOpenArticles) {
                 Section(
