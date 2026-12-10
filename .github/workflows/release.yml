@@ -38,7 +38,10 @@ jobs:
           gradle-version: 9.4.1
 
       - name: Odtworz keystore
-        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        # Sekret ustawiony z PowerShella konczy sie \r\n; base64 -d odrzuca \r, wiec wycinamy biale znaki.
+        run: printf %s "$KS" | tr -d '\r\n\t ' | base64 -d > "$RUNNER_TEMP/release.jks"
 
       - name: Testy i build wydania
         env:
