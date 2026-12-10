@@ -63,6 +63,14 @@ jobs:
             || { echo "::error::Nie da sie otworzyc keystore z podanych sekretow (haslo/alias)"; exit 1; }
           gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
 
+      - name: Straznik R8 (konstruktory tworzone refleksyjnie)
+        run: |
+          # AGP 9 ma scisly tryb regul keep; bez reguly w proguard-rules.pro R8 usuwa konstruktor bazy Room
+          # i aplikacja pada przy starcie (v0.18.0-beta). Test wylapuje to przed publikacja.
+          if awk '/^androidx.work.impl.WorkDatabase_Impl:/{f=1;next} /^[^ ]/{f=0} f' app/build/outputs/mapping/release/usage.txt | grep -q '<init>()'; then
+            echo "::error::R8 usunal konstruktor WorkDatabase_Impl - aplikacja nie uruchomi sie"; exit 1
+          fi
+
       - name: Nazwij plik i zweryfikuj podpis
         run: |
           cp app/build/outputs/apk/release/app-release.apk "pioogle-discover-${GITHUB_REF_NAME}.apk"
