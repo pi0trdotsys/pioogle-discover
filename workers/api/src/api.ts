@@ -29,6 +29,14 @@ export function parseArticlesQuery(url: URL, now: number): ArticleQuery {
   };
 }
 
+/** Pula kandydatow dla /v1/feed - ranking liczymy z tylu najnowszych artykulow, wiec tyle maksymalnie mozna przewinac. */
+export const FEED_POOL = 200;
+
+/** Przesuniecie w rankingu (stronicowanie). Nieprawidlowe wartosci daja 0. */
+export function parseOffset(url: URL): number {
+  return clampInt(url.searchParams.get("offset"), 0, 0, FEED_POOL);
+}
+
 function json(body: unknown, env: Env, status = 200, cacheSeconds = 0): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -70,8 +78,16 @@ export async function handle(request: Request, env: Env, now: number = Date.now(
     // Wersja neutralna (bez profilu) – szybki start dla widżetu/overlay. Spersonalizowany ranking liczy klient.
     case "/v1/feed": {
       const q = parseArticlesQuery(url, now);
-      const [articles, sources] = await Promise.all([queryArticles(env.DB, { ...q, limit: 200 }), listSources(env.DB)]);
-      return json({ items: buildFeed(articles, sources, emptyProfile(now), now, { limit: q.limit }) }, env, 200, 60);
+      // Stronicowanie: ranking jest deterministyczny i stabilny w czasie (swiezosc zanika tak samo dla wszystkich
+      // wpisow), wiec klient moze prosic o kolejne porcje przez `offset` i dostaje tylko nowe pozycje.
+      const offset = parseOffset(url);
+      const limit = Math.min(q.limit, FEED_POOL - offset);
+      const [articles, sources] = await Promise.all([queryArticles(env.DB, { ...q, limit: FEED_POOL }), listSources(env.DB)]);
+      const ranked = limit > 0 ? buildFeed(articles, sources, emptyProfile(now), now, { limit: offset + limit }) : [];
+      const items = ranked.slice(offset);
+      // `nextOffset` = null, gdy to koniec: pelna porcja nie zostala zwrocona albo osiagnieto pule.
+      const nextOffset = items.length === limit && offset + limit < FEED_POOL ? offset + limit : null;
+      return json({ items, nextOffset }, env, 200, 60);
     }
 
     default:

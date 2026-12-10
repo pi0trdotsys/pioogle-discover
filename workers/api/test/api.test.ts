@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodeBody, extractImage, fetchArticleImage, fetchFeed, nextFetchDelayMs, MAX_BODY_BYTES, USER_AGENT } from "../src/fetchFeed.ts";
-import { parseArticlesQuery } from "../src/api.ts";
+import { parseArticlesQuery, parseOffset } from "../src/api.ts";
 
 const NOW = Date.parse("2026-12-08T12:00:00Z");
 const SRC = { id: "t", name: "T", feedUrl: "https://t.test/rss", defaultTopic: "tech" as const, weight: 1, lang: "pl" as const };
@@ -95,4 +95,12 @@ test("parseArticlesQuery: nie ufa wejściu (topic, lang, lista źródeł)", () =
   assert.deepEqual(q.sources, ["spidersweb", "verge"]);
   const ok = parseArticlesQuery(new URL("https://x/?topic=gaming&lang=en"), NOW);
   assert.deepEqual([ok.topic, ok.lang], ["gaming", "en"]);
+});
+
+test("parseOffset: domyslnie 0, przycina do puli, ignoruje smieci", () => {
+  assert.equal(parseOffset(new URL("https://x/v1/feed")), 0);
+  assert.equal(parseOffset(new URL("https://x/?offset=40")), 40);
+  assert.equal(parseOffset(new URL("https://x/?offset=99999")), 200);
+  assert.equal(parseOffset(new URL("https://x/?offset=-3")), 0);
+  assert.equal(parseOffset(new URL("https://x/?offset=abc")), 0);
 });

@@ -429,6 +429,26 @@ test("api handle /v1/feed: neutralny ranking, limit i powody", async () => {
   assert.equal(res.headers.get("cache-control"), "public, max-age=60");
 });
 
+test("api handle /v1/feed: offset daje kolejne porcje bez powtorzen i nextOffset", async () => {
+  const { env } = await seeded();
+  const first = await get(env, "/v1/feed?limit=1");
+  const second = await get(env, "/v1/feed?limit=1&offset=1");
+  const a = (first.body.items as { article: { id: string } }[]).map((i) => i.article.id);
+  const b = (second.body.items as { article: { id: string } }[]).map((i) => i.article.id);
+  assert.equal(a.length, 1);
+  assert.equal(b.length, 1);
+  assert.notEqual(a[0], b[0], "druga strona nie powtarza pierwszej");
+  assert.equal(first.body.nextOffset, 1);
+  assert.equal(second.body.nextOffset, 2);
+  const all = await get(env, "/v1/feed?limit=50");
+  assert.equal(all.body.nextOffset, null, "porcja krotsza niz limit = koniec");
+  const past = await get(env, "/v1/feed?limit=10&offset=150");
+  assert.deepEqual(past.body.items, []);
+  assert.equal(past.body.nextOffset, null);
+  const bad = await get(env, "/v1/feed?limit=1&offset=abc");
+  assert.equal((bad.body.items as { article: { id: string } }[])[0]!.article.id, a[0], "nieprawidlowy offset = 0");
+});
+
 test("api handle: 404, 405, OPTIONS i nagłówki CORS", async () => {
   const { env } = await seeded();
   const notFound = await get(env, "/v1/nie-ma");
