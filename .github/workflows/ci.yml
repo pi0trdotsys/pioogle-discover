@@ -42,7 +42,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # Obraz ubuntu-latest ma Android SDK (ANDROID_HOME), wiec android-actions/setup-android jest zbedny
+      # i psul build (sdkmanager nie znajdowal pakietu `tools`).
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.4.1
