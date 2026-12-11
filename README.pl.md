@@ -75,3 +75,7 @@ Szczegóły i zastrzeżenia: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
 
 „Pioogle Discover” to gra słów na znaną nazwę produktu. Do użytku własnego w porządku; przed publikacją
 w sklepie z aplikacjami zmień nazwę.
+
+## Licencja
+
+MIT - zobacz [LICENSE](LICENSE).
