@@ -75,3 +75,11 @@ i kartę „Aktualizacje aplikacji” z przyciskiem „Pobierz i zainstaluj”.
 
 Migracja `0009_topic_version.sql` dodaje kolumnę `topic_v`; cron przeklasyfikowuje stare artykuły partiami (150 na uruchomienie).
 Kolejność: migracja, potem deploy workera (`npm run db:migrate:remote`, potem `npx wrangler deploy` w `workers/api`).
+
+## Tytuły PR i konwencja commitów
+
+Tytuł pull requesta musi mieć postać Conventional Commits (`feat:`, `fix:`, `perf:`, `docs:`, `ci:`, `chore:`, `refactor:`, `test:`;
+`!` po typie oznacza zmianę niezgodną wstecz), bo przy squash merge staje się komunikatem commita. Sprawdza to workflow
+`.github/workflows/pr-title.yml`. Wydania nadal tagujesz ręcznie (patrz wyżej): `vX.Y.Z-beta` bez licznika, `versionName` w
+`android/app/build.gradle.kts` i `versionCode` podbijasz sam. Automatyczne wydania (release-please) są tu celowo wyłączone,
+bo nie odtworzą formatu tagów, na którym opiera się podpisany `release.yml` i aktualizacje w aplikacji.
