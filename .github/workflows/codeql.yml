@@ -53,10 +53,11 @@ jobs:
         with:
           gradle-version: 9.4.1
 
+      # --no-build-cache: tasks restored FROM-CACHE are not compiled, so CodeQL would see no Java/Kotlin code
       - name: Build (for CodeQL)
         if: matrix.build-mode == 'manual'
         working-directory: ${{ matrix.gradle-dir }}
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug --no-daemon --no-build-cache
 
       - name: Analyze
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
