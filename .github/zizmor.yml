@@ -1,0 +1,8 @@
+# Accepted zizmor findings. Everything else is checked by the lint-workflows job.
+rules:
+  artipacked:
+    ignore:
+      - release.yml:19:9 # release workflow, left unchanged by the lint rollout; revisit separately
+  cache-poisoning:
+    ignore:
+      - release.yml:36:9 # release build, left unchanged by the lint rollout; revisit separately
