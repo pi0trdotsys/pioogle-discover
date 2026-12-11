@@ -1,5 +1,7 @@
 # Pioogle Discover
 
+[![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/pi0trdotsys/pioogle-discover)](https://scorecard.dev/viewer/?uri=github.com/pi0trdotsys/pioogle-discover)
+
 **English** · [Polski](README.pl.md)
 
 A better take on the Google Discover feed: swipe right from the edge of your Android home screen and read news
