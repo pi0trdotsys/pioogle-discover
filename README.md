@@ -75,3 +75,7 @@ Details and caveats: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md) (Polish).
 
 "Pioogle Discover" is a play on a well-known product name. Fine for personal use; rename before publishing
 to an app store.
+
+## License
+
+MIT - see [LICENSE](LICENSE).
