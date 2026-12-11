@@ -35,6 +35,18 @@ git push origin v0.17.0-beta
 Workflow uruchomi testy jednostkowe, zbuduje `assembleRelease` (R8: minifikacja i shrink zasobów), zweryfikuje podpis i utworzy
 wydanie z APK. Tagi z `beta`, `alpha` lub `rc` dostają status pre-release.
 
+## Weryfikacja wydania
+
+Każde wydanie ma poświadczenie pochodzenia buildu (kto, z którego commita i workflow zbudował APK) oraz obok APK plik SBOM
+w formacie CycloneDX (`pioogle-discover-<tag>.sbom.cdx.json`, zależności z plików lock, bez zależności Gradle). Pobierz APK i sprawdź:
+
+```powershell
+gh attestation verify pioogle-discover-v0.19.0-beta.apk --repo pi0trdotsys/pioogle-discover
+```
+
+Podpisywanie się nie zmieniło. Pierwszy krok workflow sprawdza, czy wszystkie cztery sekrety są ustawione, i wymienia brakujące.
+Workflow startuje tylko z tagu `v*` (nie ma uruchomienia ręcznego), więc nie da się go wypróbować bez publikacji.
+
 ## Build lokalny
 
 ```powershell
