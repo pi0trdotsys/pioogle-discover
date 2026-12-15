@@ -1,8 +1,9 @@
 # Accepted zizmor findings. Everything else is checked by the lint-workflows job.
+# Entries are file-level on purpose: a file:line:col pin breaks as soon as an edit shifts the lines.
 rules:
   artipacked:
     ignore:
-      - release.yml:25:9 # release workflow, left unchanged by the lint rollout; revisit separately
+      - release.yml # release workflow, left unchanged by the lint rollout; revisit separately
   cache-poisoning:
     ignore:
-      - release.yml:57:9 # release build, left unchanged by the lint rollout; revisit separately
+      - release.yml # release build, left unchanged by the lint rollout; revisit separately
