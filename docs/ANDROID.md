@@ -4,22 +4,25 @@ Kod: [`android/`](../android). Pakiet `dev.pioogle.discover`, minSdk 26, AGP 9.2
 
 ## Co jest
 
-| Element | Plik | Status |
-|---|---|---|
-| Widżet 4×2 (Glance), lista 8 wiadomości z `/v1/feed` | `widget/NewsWidget.kt` | kompiluje się, **niesprawdzony na urządzeniu** |
-| Usługa feedu (`ILauncherOverlay`) | `overlay/OverlayService.kt` | kompiluje się, **niesprawdzona na urządzeniu** |
-| Kontrakt AIDL | `aidl/com/google/android/libraries/launcherclient/` | zweryfikowany z kodem Lawnchair (`16-dev`) |
-| Dane i filtry (tematy, język, źródła, własne RSS) | `data/FeedRepository.kt`, `data/Prefs.kt`, `data/Rss.kt` | kompiluje się, niesprawdzone na urządzeniu |
-| Ekran ustawień (Compose) | `ui/SettingsScreen.kt`, `MainActivity.kt` | kompiluje się, niesprawdzony na urządzeniu |
+| Element | Plik |
+|---|---|
+| Widżet 4×2 (Glance): karty do przewijania, od 4 do 12, domyślnie 8 | `widget/NewsWidget.kt`, `widget/WidgetRefreshWorker.kt` |
+| Usługa feedu (`ILauncherOverlay`) | `overlay/OverlayService.kt` |
+| Kontrakt AIDL, zweryfikowany z kodem Lawnchair (`16-dev`) | `aidl/com/google/android/libraries/launcherclient/` |
+| Dane i filtry (tematy, język, źródła, własne RSS) | `data/FeedRepository.kt`, `data/Prefs.kt`, `data/Rss.kt` |
+| Profil i ranking na urządzeniu, łączenie duplikatów | `data/Profile.kt`, `data/Dedupe.kt` |
+| Ekran ustawień (Compose) | `ui/SettingsScreen.kt`, `MainActivity.kt` |
+| Aktualizacje z wydań na GitHubie | `update/`, opis w [RELEASE.md](RELEASE.md) |
+| Raport awarii | `crash/CrashReporter.kt`, `ui/CrashSection.kt` |
 
-`./gradlew :app:assembleDebug` daje działający plik APK (zbudowany lokalnie, 7,9 MB). Nic nie było uruchamiane na telefonie ani emulatorze.
+**Co sprawdzono:** CI uruchamia wydaniową wersję na emulatorze (`scripts/android-smoke.sh`), a ustawienia i aktualizację z 0.19.0 do 0.20.0 sprawdzono na telefonie Pixel. Nie ma jeszcze zapisu z testu panelu w Lawnchair na telefonie.
 
 ## Kontrakt Lawnchair (sprawdzony w źródłach)
 
 - Launcher binduje usługę z akcją `com.android.launcher3.WINDOW_OVERLAY` i danymi `app://<pakiet launchera>:<uid>?v=7&cv=9`.
 - Metadane `service.api.version` w manifeście usługi.
 - Kolejność metod w AIDL = numery transakcji Binder, więc **nie wolno jej zmieniać**.
-- Po `windowAttached` usługa dodaje własne okno (`WindowManager.addView`) z przekazanymi `LayoutParams` (token launchera), a `onScroll(progress)` przesuwa je. To jest część, której nie dało się sprawdzić bez telefonu.
+- Po `windowAttached` usługa dodaje własne okno (`WindowManager.addView`) z przekazanymi `LayoutParams` (token launchera), a `onScroll(progress)` przesuwa je. To jest część, którą trzeba sprawdzić na telefonie z Lawnchair.
 
 ## Pułapka: biała lista dostawców feedu
 
@@ -37,12 +40,11 @@ Docelowo: wysłać do Lawnchair PR dodający podpis Pioogle do białej listy.
 
 ## Budowanie
 
-Wymaga JDK 17 i Android SDK 34 (`local.properties` z `sdk.dir`). Adres API: `-PpioogleApi=https://twoj-worker.workers.dev` (domyślnie wdrożony Worker `https://pioogle-api.pioogle.workers.dev`; lokalnie `http://10.0.2.2:8787`, czyli `wrangler dev` widziany z emulatora).
+Wymaga JDK 17, Android SDK 34 (`local.properties` z `sdk.dir`) i Gradle 9.4. W repozytorium nie ma wrappera, więc w folderze `android/` uruchom `gradle :app:assembleDebug`. Adres API: `-PpioogleApi=https://twoj-worker.workers.dev` (domyślnie wdrożony Worker `https://pioogle-api.pioogle.workers.dev`; lokalnie `http://10.0.2.2:8787`, czyli `wrangler dev` widziany z emulatora).
 
 Uwaga dla Windows: `aidl.exe` zawodzi przy bardzo długich ścieżkach (limit MAX_PATH), więc buduj z krótkiej ścieżki (np. `C:\src\pioogle`).
 
 ## Do zrobienia (wymaga telefonu z Lawnchair)
 
-- Sprawdzić `windowAttached`/`windowAttached2` i animację przesuwu na prawdziwym launcherze.
+- Sprawdzić `windowAttached`/`windowAttached2` i animację przesuwu na prawdziwym launcherze i zapisać wynik tutaj.
 - Wartości `overlayStatusChanged` (użyto 1) potwierdzić w `LauncherClient`.
-- Profil użytkownika i ranking na urządzeniu (dziś usługa pokazuje feed z neutralnym profilem z API).
