@@ -21,16 +21,20 @@ import java.security.MessageDigest
 data class ReleaseInfo(
     val tag: String,
     val name: String,
-    val body: String,
-    val pageUrl: String,
+    /** Opisy wydan do tego wlacznie, od najnowszego. */
+    val changes: List<ReleaseNotes>,
     val apkUrl: String,
     val apkSize: Long,
     /** Skrot SHA-256 pliku (hex, male litery), gdy GitHub go podaje. */
     val sha256: String?,
     val prerelease: Boolean,
 ) {
+    /** Zmiany ze wszystkich wersji nowszych od podanej, takze pominietych, od najnowszej. */
+    fun changesSince(current: String): List<ReleaseNotes> = changes.filter { Versions.isNewer(it.tag, current) }
+
     fun toJson(): String = JSONObject()
-        .put("tag", tag).put("name", name).put("body", body).put("page", pageUrl)
+        .put("tag", tag).put("name", name)
+        .put("changes", JSONArray(changes.map { JSONObject().put("tag", it.tag).put("body", it.body) }))
         .put("apk", apkUrl).put("size", apkSize).put("sha", sha256 ?: JSONObject.NULL).put("pre", prerelease)
         .toString()
 
@@ -39,8 +43,10 @@ data class ReleaseInfo(
             if (raw.isNullOrBlank()) return null
             return runCatching {
                 val o = JSONObject(raw)
+                val changes = o.getJSONArray("changes")
                 ReleaseInfo(
-                    o.getString("tag"), o.optString("name"), o.optString("body"), o.optString("page"),
+                    o.getString("tag"), o.optString("name"),
+                    (0 until changes.length()).map { i -> changes.getJSONObject(i).let { ReleaseNotes(it.getString("tag"), it.getString("body")) } },
                     o.getString("apk"), o.optLong("size"), if (o.isNull("sha")) null else o.getString("sha"), o.optBoolean("pre"),
                 )
             }.getOrNull()
@@ -57,16 +63,19 @@ object Versions {
         return parts.map { it.toIntOrNull() ?: return null }
     }
 
+    fun compare(a: List<Int>, b: List<Int>): Int {
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val c = a.getOrElse(i) { 0 }.compareTo(b.getOrElse(i) { 0 })
+            if (c != 0) return c
+        }
+        return 0
+    }
+
     /** true, gdy `candidate` jest nowsza od `current`. Nierozpoznana wersja nigdy nie jest „nowsza”. */
     fun isNewer(candidate: String, current: String): Boolean {
         val a = parse(candidate) ?: return false
         val b = parse(current) ?: return false
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val x = a.getOrElse(i) { 0 }
-            val y = b.getOrElse(i) { 0 }
-            if (x != y) return x > y
-        }
-        return false
+        return compare(a, b) > 0
     }
 }
 
@@ -81,36 +90,63 @@ object Versions {
 object Updater {
     private const val MAX_APK_BYTES = 120L * 1024 * 1024
     private const val CHECK_TTL_MS = 60 * 60_000L
+    private const val PAGE_SIZE = 30
+    private const val MAX_PAGES = 10
 
     /**
-     * Wybiera najnowsze (pierwsze na liscie GitHuba) wydanie, ktore nie jest szkicem i ma plik `.apk` z adresu
-     * `https://github.com/<repo>/releases/download/...`. Czysta funkcja – testowana bez sieci.
+     * Wybiera wydanie o najwyzszym numerze wersji, ktore nie jest szkicem i ma plik `.apk` z adresu
+     * `https://github.com/<repo>/releases/download/...`, razem z opisami jego i wszystkich starszych wydan.
+     * Czysta funkcja – testowana bez sieci.
      */
     fun parseReleases(json: String, repo: String): ReleaseInfo? {
         val arr = runCatching { JSONArray(json) }.getOrNull() ?: return null
-        val allowed = "https://github.com/$repo/releases/download/"
-        for (i in 0 until arr.length()) {
-            val r = arr.optJSONObject(i) ?: continue
-            if (r.optBoolean("draft")) continue
-            val assets = r.optJSONArray("assets") ?: continue
-            for (j in 0 until assets.length()) {
-                val a = assets.optJSONObject(j) ?: continue
-                val url = a.optString("browser_download_url")
-                if (!a.optString("name").endsWith(".apk", ignoreCase = true) || !url.startsWith(allowed)) continue
-                val digest = a.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
-                return ReleaseInfo(
-                    tag = r.optString("tag_name"),
-                    name = r.optString("name").ifBlank { r.optString("tag_name") },
-                    body = r.optString("body"),
-                    pageUrl = r.optString("html_url"),
-                    apkUrl = url,
-                    apkSize = a.optLong("size"),
-                    sha256 = digest?.takeIf { it.matches(Regex("[0-9a-f]{64}")) },
-                    prerelease = r.optBoolean("prerelease"),
-                )
-            }
+        val releases = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            .filterNot { it.optBoolean("draft") }
+            .mapNotNull { r -> Versions.parse(r.optString("tag_name"))?.let { it to r } }
+            .sortedWith { a, b -> Versions.compare(b.first, a.first) }
+            .map { it.second }
+        for ((i, r) in releases.withIndex()) {
+            val apk = findApk(r, repo) ?: continue
+            val digest = apk.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
+            return ReleaseInfo(
+                tag = r.optString("tag_name"),
+                name = r.optString("name").ifBlank { r.optString("tag_name") },
+                changes = releases.drop(i).map { ReleaseNotes(it.optString("tag_name"), if (it.isNull("body")) "" else it.optString("body")) },
+                apkUrl = apk.optString("browser_download_url"),
+                apkSize = apk.optLong("size"),
+                sha256 = digest?.takeIf { it.matches(Regex("[0-9a-f]{64}")) },
+                prerelease = r.optBoolean("prerelease"),
+            )
         }
         return null
+    }
+
+    private fun findApk(release: JSONObject, repo: String): JSONObject? {
+        val assets = release.optJSONArray("assets") ?: return null
+        return (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }.firstOrNull {
+            it.optString("name").endsWith(".apk", ignoreCase = true) &&
+                it.optString("browser_download_url").startsWith("https://github.com/$repo/releases/download/")
+        }
+    }
+
+    /**
+     * Zbiera strony listy wydan, az trafi na wersje nie nowsza od zainstalowanej (dalej sa juz tylko starsze).
+     * Dzieki temu lista zmian jest pelna takze po pominieciu wielu wersji.
+     */
+    fun collectReleases(current: String, fetchPage: (page: Int) -> String): String {
+        val all = JSONArray()
+        for (page in 1..MAX_PAGES) {
+            val arr = JSONArray(fetchPage(page))
+            var reachedCurrent = false
+            for (i in 0 until arr.length()) {
+                val r = arr.optJSONObject(i) ?: continue
+                all.put(r)
+                val tag = r.optString("tag_name")
+                if (Versions.parse(tag) != null && !Versions.isNewer(tag, current)) reachedCurrent = true
+            }
+            if (reachedCurrent || arr.length() < PAGE_SIZE) break
+        }
+        return all.toString()
     }
 
     private fun open(url: String, timeoutMs: Int): HttpURLConnection {
@@ -126,17 +162,20 @@ object Updater {
 
     /** Pobiera liste wydan i zapisuje najnowsze w pamieci podrecznej. Rzuca wyjatek przy bledzie sieci. */
     fun checkAndStore(): ReleaseInfo? {
-        val conn = open("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=10", 10_000)
-        try {
-            if (conn.responseCode != 200) throw IOException("HTTP ${conn.responseCode}")
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val info = parseReleases(text, BuildConfig.UPDATE_REPO)
-            Prefs.updateInfo = info?.toJson()
-            Prefs.updateCheckedAt = System.currentTimeMillis()
-            return info
-        } finally {
-            conn.disconnect()
+        val current = BuildConfig.VERSION_NAME
+        val json = collectReleases(current) { page ->
+            val conn = open("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=$PAGE_SIZE&page=$page", 10_000)
+            try {
+                if (conn.responseCode != 200) throw IOException("HTTP ${conn.responseCode}")
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
         }
+        val info = parseReleases(json, BuildConfig.UPDATE_REPO)?.let { it.copy(changes = it.changesSince(current)) }
+        Prefs.updateInfo = info?.toJson()
+        Prefs.updateCheckedAt = System.currentTimeMillis()
+        return info
     }
 
     fun cached(): ReleaseInfo? = ReleaseInfo.fromJson(Prefs.updateInfo)
