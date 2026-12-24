@@ -116,8 +116,8 @@ More: [architecture](docs/ARCHITEKTURA.md) and [Android app](docs/ANDROID.md) (b
 ## Development
 
 ```bash
-npm install && npm test --workspaces --if-present               # core and server, Node.js 22.18 or newer
-cd apps/web && npm install --legacy-peer-deps && npm run dev    # mockup in a browser
+npm ci && npm test --workspaces --if-present                    # core and server, Node.js 22.18 or newer
+cd apps/web && bun install --frozen-lockfile && bun run dev     # mockup in a browser, needs Bun
 cd android && gradle :app:testDebugUnitTest :app:assembleDebug  # app
 ```
 

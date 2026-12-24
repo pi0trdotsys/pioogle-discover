@@ -116,8 +116,8 @@ Więcej: [architektura](docs/ARCHITEKTURA.md), [aplikacja na Androida](docs/ANDR
 ## Dla deweloperów
 
 ```bash
-npm install && npm test --workspaces --if-present               # rdzeń i serwer, Node.js 22.18 lub nowszy
-cd apps/web && npm install --legacy-peer-deps && npm run dev    # makieta w przeglądarce
+npm ci && npm test --workspaces --if-present                    # rdzeń i serwer, Node.js 22.18 lub nowszy
+cd apps/web && bun install --frozen-lockfile && bun run dev     # makieta w przeglądarce, wymaga Buna
 cd android && gradle :app:testDebugUnitTest :app:assembleDebug  # aplikacja
 ```
 
