@@ -3,6 +3,9 @@
 > Lepsza wersja Google Discover: feed z przesunięcia w prawo na ekranie głównym, bez śledzenia,
 > z wyjaśnieniem „dlaczego to widzę”, deduplikacją tematów i pełną kontrolą nad źródłami.
 
+To projekt z początku prac, więc część rozwiązań powstała inaczej albo jeszcze nie powstała. Co działa dziś, opisują
+[README](../README.pl.md) i [ANDROID.md](ANDROID.md), a stan etapów jest w rozdziale 5.
+
 ## 1. Najważniejsze ustalenie: jak działa „przesuń w prawo” na launcherze
 
 Feed po przesunięciu w prawo to **nie jest aplikacja ani widżet**. To usługa (`Service`) bindowana przez
@@ -17,9 +20,9 @@ Konsekwencje:
 | „Każda nakładka” | **Nie da się zagwarantować 1:1.** Protokół overlay obsługują Lawnchair, część forków AOSP/Launcher3, Pixel Launcher (tylko Google, weryfikacja podpisu). Nova, Niagara, One UI Home i in. – nie. Dla pozostałych: **fallback** (patrz 1.2) |
 | Szybkie otwarcie | Zimny start WebView jest wolny → feed renderujemy natywnie (Compose) albo trzymamy rozgrzany WebView w usłudze |
 
-### 1.1 Kontrakt overlay (do zweryfikowania na źródłach Lawnchair przed implementacją)
+### 1.1 Kontrakt overlay
 
-Z mojej wiedzy o implementacjach (Lawnfeed / `LauncherClient`), do potwierdzenia na kodzie aktualnej wersji:
+Założenia sprzed implementacji. Wersja sprawdzona w źródłach Lawnchair jest w [ANDROID.md](ANDROID.md).
 
 - Launcher binduje usługę z intentem o akcji `com.android.launcher3.WINDOW_OVERLAY` oraz danymi `app://<pakiet-launchera>:<uid>`.
 - Usługa zwraca `ILauncherOverlay.Stub` z metodami m.in.: `startScroll()`, `onScroll(float progress)`, `endScroll()`, `windowAttached(LayoutParams, ILauncherOverlayCallback, int flags)`, `windowDetached(boolean)`, `closeOverlay(int)`, `onPause()`, `onResume()`.
@@ -87,9 +90,10 @@ Android App Widget (Jetpack Glance) w stylu Material You:
 
 | Etap | Zakres | Status |
 |---|---|---|
-| 0 | `core` (TS) + testy | ✅ gotowe (9/9) |
-| 1 | Makiety w Lovable wg `LOVABLE_PROMPT.md` | feed i onboarding w Lovable, 4 ekrany w `lovable-patch/` (do wgrania) |
-| 2 | Edge API + cron + D1 | do zrobienia |
-| 3 | Widżet Glance | do zrobienia |
-| 4 | Usługa overlay + test na Lawnchair | do zrobienia (wymaga telefonu) |
-| 5 | Ustawienia, OPML, powiadomienia | do zrobienia |
+| 0 | `core` (TS) + testy | gotowe |
+| 1 | Makieta webowa wg `LOVABLE_PROMPT.md`, na prawdziwym `core` | gotowe |
+| 2 | Edge API + cron + D1 | gotowe i wdrożone |
+| 3 | Widżet Glance | gotowe, w jednym rozmiarze (4×2, można rozciągać) |
+| 4 | Usługa overlay | gotowe; zostaje opisany test na telefonie z Lawnchair |
+| 5 | Ustawienia, OPML, powiadomienia o aktualizacjach | gotowe |
+| – | Kafelek szybkich ustawień, PWA z prawdziwymi wiadomościami | niezrobione |
