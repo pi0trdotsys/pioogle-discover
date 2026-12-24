@@ -33,7 +33,7 @@ export function stripHtml(s: string): string {
 
 const TRACKING = /^(utm_\w+|fbclid|gclid|mc_cid|mc_eid|ref|ref_src|igshid|yclid)$/i;
 
-/** Usuwa parametry śledzące, fragment i końcowy slash – podstawa deduplikacji po URL. */
+/** Usuwa parametry śledzące, fragment i końcowe slashe – podstawa deduplikacji po URL. */
 export function canonicalUrl(raw: string): string {
   try {
     const u = new URL(raw);
@@ -41,10 +41,21 @@ export function canonicalUrl(raw: string): string {
     u.protocol = u.protocol === "http:" ? "https:" : u.protocol;
     for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
     u.searchParams.sort();
-    if (u.pathname.length > 1 && u.pathname.endsWith("/")) u.pathname = u.pathname.slice(0, -1);
+    let path = u.pathname;
+    while (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+    u.pathname = path;
     return u.toString();
   } catch {
     return raw;
+  }
+}
+
+/** Czy to pełny adres http(s). Kanał może podać `javascript:`, `intent:` albo samą ścieżkę – takich adresów nie otwieramy. */
+export function isWebUrl(raw: string): boolean {
+  try {
+    return /^https?:$/.test(new URL(raw).protocol);
+  } catch {
+    return false;
   }
 }
 

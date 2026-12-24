@@ -177,3 +177,34 @@ test("guessTopic: polskie litery i odmiana, krotkie skroty tylko jako cale slowa
 test("guessTopic: gdy brak wskazowek i fallback other, zostaje other", () => {
   assert.equal(guessTopic("Zwykły tekst bez słów kluczowych", "other"), "other");
 });
+
+test("parseFeed: link RSS z &amp; to jeden adres, a nie parametr „amp;b”", () => {
+  const item = (link: string) => `<rss><channel><item><title>T</title><link>${link}</link></item></channel></rss>`;
+  assert.equal(parseFeed(item("https://a.test/n?a=1&amp;b=2"), src("a"), NOW)[0]!.url, "https://a.test/n?a=1&b=2");
+  assert.equal(parseFeed(item("https://a.test/n?utm_source=rss&amp;utm_medium=feed"), src("a"), NOW)[0]!.url, "https://a.test/n");
+  assert.equal(parseFeed(item("<![CDATA[https://a.test/n?a=1&b=2]]>"), src("a"), NOW)[0]!.url, "https://a.test/n?a=1&b=2");
+});
+
+test("parseFeed: pomija wpis, którego link nie jest adresem http(s)", () => {
+  for (const link of ["javascript:alert(1)", "intent://x#Intent;end", "/artykul", "12345"]) {
+    const xml = `<rss><channel><item><title>T</title><link>${link}</link></item></channel></rss>`;
+    assert.deepEqual(parseFeed(xml, src("a"), NOW), [], link);
+  }
+});
+
+test("parseFeed: obrazek tylko z adresu http(s), a //host dostaje https", () => {
+  const image = (url: string) =>
+    parseFeed(
+      `<rss><channel><item><title>T</title><link>https://a.test/1</link><media:content url="${url}"/></item></channel></rss>`,
+      src("a"),
+      NOW,
+    )[0]!.imageUrl;
+  assert.equal(image("//cdn.test/i.jpg"), "https://cdn.test/i.jpg");
+  assert.equal(image("javascript:alert(1)"), undefined);
+  assert.equal(image("/i.jpg"), undefined);
+});
+
+test("parseFeed: apostrof w adresie Atom nie ucina linku", () => {
+  const xml = `<feed><entry><title>T</title><link rel="alternate" href="https://b.test/it's?x='1'"/></entry></feed>`;
+  assert.equal(parseFeed(xml, src("b"), NOW)[0]!.url, "https://b.test/it's?x=%271%27");
+});
