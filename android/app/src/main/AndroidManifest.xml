@@ -55,6 +55,8 @@
         <receiver android:name=".widget.NewsWidgetReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <!-- Glance rysuje wtedy widzet od nowa. Bez tego zostaje w starym jezyku do nastepnego odswiezenia. -->
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

@@ -10,6 +10,7 @@ z numerem wersji i nie opublikuje wersji bez opisu. Starsze wersje są w [wydani
 - **Powiadomienie o nowej wersji pokazuje, co się zmieniło,** także w pominiętych wersjach, i ma przycisk „Zaktualizuj”, który od razu zaczyna pobieranie. Dotknięcie samego powiadomienia otwiera pełną listę i niczego nie pobiera.
 - Powiadomienie znika po aktualizacji, nie przychodzi, gdy ustawienia są otwarte, a od 22 do 8 jest bez dźwięku.
 - **Angielska wersja nie miesza już języków.** Data i powód wyboru artykułu na widżecie oraz dwa komunikaty o błędach w ustawieniach były zawsze po polsku, a nazwa święta zależała od języka artykułów.
+- Gdy zmienisz język telefonu, widżet zmienia go od razu. Wcześniej czekał na następne odświeżenie.
 - O zgodę na powiadomienia aplikacja pyta raz, dopiero przy drugim otwarciu, i wyjaśnia, po co jest. Zgodzić się można też później w Ustawienia → Aktualizacje aplikacji.
 
 ### English
@@ -19,6 +20,7 @@ z numerem wersji i nie opublikuje wersji bez opisu. Starsze wersje są w [wydani
 - **The notification about a new version shows what has changed,** also in the versions you skipped, and has an “Update” button that starts the download at once. Tapping the notification itself opens the full list and downloads nothing.
 - The notification goes away after the update, does not come while the settings are open, and makes no sound between 10 pm and 8 am.
 - **The English version no longer mixes languages.** The date and the reason for each article on the widget, and two error messages in the settings, were always in Polish, and the holiday name followed the language of the articles.
+- When you change the language of the phone, the widget follows at once. It used to wait for the next refresh.
 - The app asks for permission to send notifications only once, the second time you open it, and explains what it is for. You can also allow them later in Settings → App updates.
 
 ## 0.20.0
