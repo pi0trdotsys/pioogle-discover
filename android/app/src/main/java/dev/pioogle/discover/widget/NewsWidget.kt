@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -114,6 +116,12 @@ class NewsWidget : GlanceAppWidget() {
          * Bez tego tap refresh serwowalby stare artykuly z 30-minutowego cache na dysku.
          */
         @Volatile private var forceNetwork = false
+
+        /**
+         * Rosnie przy kazdej zmianie jezyka telefonu. Przez ok. 50 s po narysowaniu widzetu Glance trzyma otwarta sesje
+         * i samo `update()` nie czyta wtedy tekstow od nowa; zmiana tej liczby rysuje cala tresc jeszcze raz.
+         */
+        internal val languageChanges = mutableIntStateOf(0)
 
         /** Zegar scisly (format godziny „odświeżono"); zerowane dopoki nic nie pobrano. */
         @Volatile private var lastRefreshAt = 0L
@@ -297,7 +305,7 @@ class NewsWidget : GlanceAppWidget() {
         // Pusty widzet przy wlaczonym ukrywaniu zwykle znaczy „juz wszystko przeczytane”,
         // a nie „brak sieci” – pokazujemy wiec inny komunikat.
         val allRead = rows.isEmpty() && readSet.isNotEmpty()
-        provideContent { GlanceTheme { Content(rows, theme, allRead) } }
+        provideContent { GlanceTheme { key(languageChanges.intValue) { Content(rows, theme, allRead) } } }
     }
 
     /**
@@ -434,4 +442,9 @@ class RefreshAction : ActionCallback {
 
 class NewsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NewsWidget()
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_LOCALE_CHANGED) NewsWidget.languageChanges.intValue++
+        super.onReceive(context, intent)
+    }
 }
