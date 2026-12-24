@@ -29,9 +29,9 @@ Pioogle Discover to wiadomości w stylu Google Discover, ale bez konta, artykuł
 <details>
 <summary>Więcej ekranów</summary>
 
-| ![Ustawienia: motyw, widżet i częstotliwość odświeżania](docs/screenshots/pl/android-06-appearance.png) | ![Makieta: panel wysuwany z lewej krawędzi ekranu głównego](docs/screenshots/pl/07-overlay-dragging.png) |
-|:---:|:---:|
-| Motyw i widżet | Wysuwanie panelu (makieta) |
+| ![Ustawienia: motyw, widżet i częstotliwość odświeżania](docs/screenshots/pl/android-06-appearance.png) | ![Widżet w dwóch rozmiarach ze świątecznym tłem: data, godzina odświeżenia i karty do przewijania](docs/screenshots/pl/android-05-widget.png) | ![Makieta: panel wysuwany z lewej krawędzi ekranu głównego](docs/screenshots/pl/07-overlay-dragging.png) |
+|:---:|:---:|:---:|
+| Ustawienia motywu i widżetu | Widżet w Wigilię | Wysuwanie panelu (makieta) |
 
 </details>
 

@@ -29,9 +29,9 @@ Pioogle Discover is a feed like Google Discover, without an account, sponsored a
 <details>
 <summary>More screens</summary>
 
-| ![Settings: theme, widget and refresh interval](docs/screenshots/en/android-06-appearance.png) | ![Mockup: the panel being pulled out from the left edge of the home screen](docs/screenshots/en/07-overlay-dragging.png) |
-|:---:|:---:|
-| Theme and widget | Swiping it in (mockup) |
+| ![Settings: theme, widget and refresh interval](docs/screenshots/en/android-06-appearance.png) | ![The widget in two sizes with its Christmas background: the date, the time of the last refresh and cards to scroll](docs/screenshots/en/android-05-widget.png) | ![Mockup: the panel being pulled out from the left edge of the home screen](docs/screenshots/en/07-overlay-dragging.png) |
+|:---:|:---:|:---:|
+| Theme and widget settings | Widget on Christmas Eve | Swiping it in (mockup) |
 
 </details>
 
