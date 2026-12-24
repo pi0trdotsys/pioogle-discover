@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader.TileMode
 import java.util.Calendar
+import java.util.Locale
 
 /**
  * Dekoracja "na jesienną atmosferę" – pokrywa, konfetti, śnieg, serca lub gwiazdy.
@@ -24,6 +25,13 @@ data class DayTheme(
     val colors: DayColors = DayColors(),
     val decoration: DayDecoration = DayDecoration.NONE,
 ) {
+    /** Nazwa swieta w jezyku tekstow aplikacji ([AppLanguage]); null w zwykly dzien. */
+    fun holidayLabel(language: Locale): String? = when {
+        !isHoliday -> null
+        language.language == "pl" -> holidayName
+        else -> holidayNameEn ?: holidayName
+    }
+
     data class DayColors(
         val bg0: Int = 0xFF0B0E1D.toInt(),
         val bg1: Int = 0xFF141830.toInt(),

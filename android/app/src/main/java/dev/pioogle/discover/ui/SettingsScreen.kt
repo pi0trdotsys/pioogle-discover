@@ -66,6 +66,7 @@ import dev.pioogle.discover.StudioBadge
 import dev.pioogle.discover.data.CustomSource
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
+import dev.pioogle.discover.data.NotABackupException
 import dev.pioogle.discover.data.Personalization
 import dev.pioogle.discover.data.Prefs
 import dev.pioogle.discover.data.SettingsBackup
@@ -281,8 +282,10 @@ fun SettingsScreen(
                             dataMsg = ctx.getString(R.string.opml_done, added.size)
                         }
                     }
+                } catch (e: NotABackupException) {
+                    dataMsg = ctx.getString(R.string.data_not_backup)
                 } catch (e: Exception) {
-                    dataMsg = e.message ?: ctx.getString(R.string.data_error)
+                    dataMsg = ctx.getString(R.string.data_error)
                 }
             }
         }
@@ -703,7 +706,7 @@ private fun AddRssSection(onAdd: (CustomSource) -> Unit, existing: List<CustomSo
                 val trimmed = url.trim()
                 val host = runCatching { URI(trimmed).host }.getOrNull()
                 when {
-                    !trimmed.startsWith("https://") || host.isNullOrBlank() -> { ok = false; message = "Podaj pełny adres zaczynający się od https://" }
+                    !trimmed.startsWith("https://") || host.isNullOrBlank() -> { ok = false; message = ctx.getString(R.string.rss_bad_url) }
                     existing.any { it.url == trimmed } -> { ok = false; message = ctx.getString(R.string.dup) }
                     else -> {
                         busy = true; message = null

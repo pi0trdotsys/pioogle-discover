@@ -41,16 +41,16 @@ object CrashReporter {
         }
     }
 
-    /** Czysta funkcja: tresc raportu. Testowana bez Androida. */
+    /** Czysta funkcja: tresc raportu, bez slow zaleznych od jezyka. Testowana bez Androida. */
     fun format(versionName: String, versionCode: Int, sdk: Int, device: String, thread: String, error: Throwable, at: Long): String {
         val sw = StringWriter()
         error.printStackTrace(PrintWriter(sw))
-        val trace = sw.toString().let { if (it.length > MAX_TRACE_CHARS) it.take(MAX_TRACE_CHARS) + "\n[... obcieto]" else it }
+        val trace = sw.toString().let { if (it.length > MAX_TRACE_CHARS) it.take(MAX_TRACE_CHARS) + "\n[...]" else it }
         val date = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(at))
         return buildString {
-            appendLine("Pioogle Discover $versionName (kod $versionCode)")
+            appendLine("Pioogle Discover $versionName ($versionCode)")
             appendLine("Android SDK $sdk, $device")
-            appendLine("Czas: $date, watek: $thread")
+            appendLine("$date, $thread")
             appendLine()
             append(trace)
         }

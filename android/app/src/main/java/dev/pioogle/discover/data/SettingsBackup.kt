@@ -24,6 +24,9 @@ data class SettingsSnapshot(
     val sourceWeights: Map<String, Float>,
 )
 
+/** Plik, który wskazał użytkownik, nie jest eksportem ustawień Pioogle. */
+class NotABackupException : IllegalArgumentException("not a Pioogle settings file")
+
 /**
  * Backup/restore ustawień (JSON) oraz eksport/import subskrypcji RSS w formacie OPML.
  * Oba formaty są tekstowe, więc można je udostępnić przez dowolną aplikację do udostępniania.
@@ -64,16 +67,16 @@ object SettingsBackup {
     }
 
     /**
-     * Wczytuje snapshot z JSON. Rzuca wyjątek z komunikatem po polsku, gdy plik nie jest
-     * naszym backupem – dzięki temu UI może od razu pokazać zrozumiały błąd.
+     * Wczytuje snapshot z JSON. Rzuca [NotABackupException], gdy plik nie jest naszym
+     * backupem – dzięki temu UI może pokazać zrozumiały błąd w języku aplikacji.
      */
     fun parseJson(text: String): SettingsSnapshot {
         val o = try {
             JSONObject(text)
         } catch (e: Exception) {
-            throw IllegalArgumentException("To nie jest plik ustawień Pioogle.")
+            throw NotABackupException()
         }
-        if (o.optString("format") != FORMAT) throw IllegalArgumentException("To nie jest plik ustawień Pioogle.")
+        if (o.optString("format") != FORMAT) throw NotABackupException()
 
         fun strings(key: String): Set<String> {
             val arr = o.optJSONArray(key) ?: return emptySet()

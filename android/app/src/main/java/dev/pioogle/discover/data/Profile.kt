@@ -73,7 +73,7 @@ object Personalization {
 
     /**
      * Powod pokazywany pod kartą, gdy wynika z profilu. Zwraca teksty w tym samym (polskim) formacie
-     * co API, bo `OverlayService.localizeReason` tlumaczy je na jezyk telefonu. null = zostaw powod z serwera.
+     * co API, bo [Reasons] tlumaczy je na jezyk aplikacji. null = zostaw powod z serwera.
      */
     fun reason(p: Profile, topic: String, sourceId: String, sourceName: String): String? {
         val bias = p.sourceBias[sourceId] ?: 1.0

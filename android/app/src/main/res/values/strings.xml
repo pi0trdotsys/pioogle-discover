@@ -59,6 +59,7 @@
     <string name="data_export_done">Saved.</string>
     <string name="data_import_done">Settings imported.</string>
     <string name="data_error">Couldn\'t read that file.</string>
+    <string name="data_not_backup">This isn\'t a Pioogle settings file.</string>
     <string name="opml_done">Added %1$d feeds.</string>
     <string name="opml_empty">No new feeds found in this file.</string>
     <string name="reset_btn">Reset profile</string>
@@ -75,6 +76,7 @@
     <string name="rss_url">RSS address</string>
     <string name="rss_name">Name (optional)</string>
     <string name="topic">Topic</string>
+    <string name="rss_bad_url">Enter the full address, starting with https://</string>
     <string name="dup">You\'ve already added this feed.</string>
     <string name="added">Feed added (%1$d articles).</string>
     <string name="none_found">No articles found in this feed.</string>

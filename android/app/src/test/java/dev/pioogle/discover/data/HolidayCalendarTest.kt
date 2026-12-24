@@ -3,6 +3,7 @@ package dev.pioogle.discover.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.Locale
 
 class HolidayCalendarTest {
     @Test fun `Wielkanoc w znanych latach`() {
@@ -26,6 +27,13 @@ class HolidayCalendarTest {
 
     @Test fun `zwykly dzien nie ma swieta`() {
         assertNull(HolidayCalendar.holidayAt(2026, 6, 10))
+        assertNull(DayThemeEngine.theme(2026, 6, 10).holidayLabel(Locale.ENGLISH))
+    }
+
+    @Test fun `nazwa swieta jest w jezyku aplikacji`() {
+        val eve = DayThemeEngine.theme(2026, 12, 24)
+        assertEquals("Wigilia Bożego Narodzenia", eve.holidayLabel(Locale.forLanguageTag("pl")))
+        assertEquals("Christmas Eve", eve.holidayLabel(Locale.ENGLISH))
     }
 
     @Test fun `Wielki Piatek, Wniebowstapienie i Boze Cialo wynikaja z Wielkanocy`() {
