@@ -12,6 +12,15 @@ z numerem wersji i nie opublikuje wersji bez opisu. Starsze wersje są w [wydani
 - **Angielska wersja nie miesza już języków.** Data i powód wyboru artykułu na widżecie oraz dwa komunikaty o błędach w ustawieniach były zawsze po polsku, a nazwa święta zależała od języka artykułów.
 - O zgodę na powiadomienia aplikacja pyta raz, dopiero przy drugim otwarciu, i wyjaśnia, po co jest. Zgodzić się można też później w Ustawienia → Aktualizacje aplikacji.
 
+### English
+
+- **Animated start screen** with the letter P in the Pioogle colours and the NullPointer Studio logo.
+- The studio mark is at the end of Settings, and the footer always gives the real version number. In 0.20.0 it still said 0.19.0.
+- **The notification about a new version shows what has changed,** also in the versions you skipped, and has an “Update” button that starts the download at once. Tapping the notification itself opens the full list and downloads nothing.
+- The notification goes away after the update, does not come while the settings are open, and makes no sound between 10 pm and 8 am.
+- **The English version no longer mixes languages.** The date and the reason for each article on the widget, and two error messages in the settings, were always in Polish, and the holiday name followed the language of the articles.
+- The app asks for permission to send notifications only once, the second time you open it, and explains what it is for. You can also allow them later in Settings → App updates.
+
 ## 0.20.0
 
 - **Pełna lista zmian przed aktualizacją.** Ustawienia pokazują wszystko, co zmieniło się od Twojej wersji, osobno dla każdej wersji, także tych pominiętych. Wcześniej był tylko początek opisu najnowszej, ucięty po 600 znakach.
