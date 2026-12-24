@@ -22,20 +22,20 @@ Pioogle Discover is a feed like Google Discover, without an account, sponsored a
 
 ## Screenshots
 
-| ![Feed: cards with a picture, the source, the title and the reasons you see them](docs/screenshots/en/03-feed.png) | ![Panel being pulled out from the left edge of the home screen](docs/screenshots/en/07-overlay-dragging.png) | ![Open panel with a list of articles](docs/screenshots/en/08-overlay-open.png) | ![Explanation why an article is in the feed](docs/screenshots/en/05-why-sheet.png) |
+| ![Feed panel: cards with a picture, the source, the title and why you see them](docs/screenshots/en/android-01-panel.png) | ![Feed panel scrolled down: more articles, one card per story](docs/screenshots/en/android-02-panel-scrolled.png) | ![Sources with switches and weights](docs/screenshots/en/android-04-sources.png) | ![Settings: app updates, article language and topics](docs/screenshots/en/android-03-settings.png) |
 |:---:|:---:|:---:|:---:|
-| Feed | Swiping it in | Open panel | Why you see it |
+| Feed panel | One card per story | Sources | Settings |
 
 <details>
 <summary>More screens</summary>
 
-| ![First start: choosing topics](docs/screenshots/en/01-onboarding.png) | ![Widgets in three sizes](docs/screenshots/en/09-widgets.png) | ![Sources with switches and weights](docs/screenshots/en/10-sources.png) | ![Settings: muted words, theme, language and clearing the profile](docs/screenshots/en/11-settings.png) |
-|:---:|:---:|:---:|:---:|
-| First start | Widgets | Sources | Settings |
+| ![Settings: theme, widget and refresh interval](docs/screenshots/en/android-06-appearance.png) | ![Mockup: the panel being pulled out from the left edge of the home screen](docs/screenshots/en/07-overlay-dragging.png) |
+|:---:|:---:|
+| Theme and widget | Swiping it in (mockup) |
 
 </details>
 
-*These are screens of the web mockup in [`apps/web`](apps/web), with sample articles, not of the Android app. The app works as described below but looks different: the panel has larger cards, there is one widget, and all settings are on one screen.*
+*Taken on a Pixel 8 Pro in December 2026, with sample articles. "Swiping it in" comes from the web mockup in [`apps/web`](apps/web), where the cards look a little different.*
 
 ## Features
 
