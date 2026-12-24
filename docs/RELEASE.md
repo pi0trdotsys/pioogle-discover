@@ -27,13 +27,18 @@ przejście na wersję podpisaną kluczem wydania wymaga **jednorazowego odinstal
 
 ## Wydanie
 
+1. Podbij `versionName` i `versionCode` w `android/app/build.gradle.kts`.
+2. Opisz zmiany w `CHANGELOG.md`, w sekcji `## X.Y.Z` (sam numer, bez `v` i `-beta`), zwykłym językiem i w punktach.
+   Ten opis trafia do wydania, a aplikacja pokazuje go przed aktualizacją. Bez niego workflow przerwie wydanie.
+3. Po scaleniu do `main` wypchnij tag:
+
 ```powershell
 git tag v0.17.0-beta
 git push origin v0.17.0-beta
 ```
 
-Workflow uruchomi testy jednostkowe, zbuduje `assembleRelease` (R8: minifikacja i shrink zasobów), zweryfikuje podpis i utworzy
-wydanie z APK. Tagi z `beta`, `alpha` lub `rc` dostają status pre-release.
+Workflow uruchomi testy jednostkowe, zbuduje `assembleRelease` (R8: minifikacja i shrink zasobów), porówna podpis z poprzednim
+wydaniem i utworzy wydanie z APK. Tagi z `beta`, `alpha` lub `rc` dostają status pre-release.
 
 ## Weryfikacja wydania
 
@@ -61,7 +66,8 @@ Bez tych zmiennych `assembleRelease` daje **niepodpisany** APK (celowo – nie p
 
 Aplikacja sama sprawdza wydania (`api.github.com/repos/pi0trdotsys/pioogle-discover/releases`, także pre-release) co ok. 12 h
 (WorkManager) i przy otwarciu ustawień. Gdy tag jest nowszy od zainstalowanej wersji, pokazuje powiadomienie (raz na wersję)
-i kartę „Aktualizacje aplikacji” z przyciskiem „Pobierz i zainstaluj”.
+i kartę „Aktualizacje aplikacji” z przyciskiem „Pobierz i zainstaluj” oraz pełną listą zmian ze wszystkich nowszych wersji,
+także pominiętych.
 
 - **Wydanie musi mieć plik `.apk`** z adresu `https://github.com/<repo>/releases/download/...` – inne adresy aplikacja odrzuca.
   Workflow `release.yml` robi to sam.

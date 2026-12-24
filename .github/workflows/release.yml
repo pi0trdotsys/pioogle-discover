@@ -40,6 +40,16 @@ jobs:
             exit 1
           fi
 
+      # Aplikacja pokazuje opis wydania jako liste zmian, wiec wersji bez opisu nie publikujemy.
+      - name: Lista zmian z CHANGELOG.md
+        working-directory: ${{ github.workspace }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          version="${version%%-*}"
+          awk -v v="$version" '/^## /{p = ($2 == v); next} p' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '^- ' "$RUNNER_TEMP/notes.md" || { echo "::error::Brak listy zmian dla wersji $version w CHANGELOG.md"; exit 1; }
+          cat "$RUNNER_TEMP/notes.md"
+
       # Wypisuje zaleznosci z plikow lock; zaleznosci Gradle nie sa w nim ujete.
       - name: SBOM zaleznosci
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -100,6 +110,23 @@ jobs:
           # Na runnerze jest kilka wersji build-tools; glob rozwinalby sie w kilka argumentow, wiec bierzemy najnowsza.
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
           "$APKSIGNER" verify --print-certs "pioogle-discover-${GITHUB_REF_NAME}.apk"
+          echo "APKSIGNER=$APKSIGNER" >> "$GITHUB_ENV"
+
+      # Inny klucz oznacza, ze nikt nie zaktualizuje aplikacji bez odinstalowania starej wersji.
+      - name: Porownaj podpis z poprzednim wydaniem
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" \
+            --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name | endswith(".apk")))][0].tag_name // empty')
+          if [ -z "$previous" ]; then echo "Brak poprzedniego wydania z APK"; exit 0; fi
+          gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir "$RUNNER_TEMP/previous"
+          cert() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+          old=$(cert "$RUNNER_TEMP"/previous/*.apk)
+          new=$(cert "pioogle-discover-${GITHUB_REF_NAME}.apk")
+          echo "$previous: $old"
+          echo "$GITHUB_REF_NAME: $new"
+          [ -n "$new" ] && [ "$old" = "$new" ] || { echo "::error::Podpis inny niz w $previous"; exit 1; }
 
       - name: Wlacz KVM (emulator)
         run: |
@@ -131,4 +158,4 @@ jobs:
           case "$GITHUB_REF_NAME" in *beta*|*alpha*|*rc*) flags="--prerelease";; esac
           gh release create "$GITHUB_REF_NAME" "pioogle-discover-${GITHUB_REF_NAME}.apk" "mapping-${GITHUB_REF_NAME}.txt" \
             "pioogle-discover-${GITHUB_REF_NAME}.sbom.cdx.json" \
-            --repo "$GITHUB_REPOSITORY" --title "Pioogle Discover ${GITHUB_REF_NAME#v}" --generate-notes $flags
+            --repo "$GITHUB_REPOSITORY" --title "Pioogle Discover ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" $flags

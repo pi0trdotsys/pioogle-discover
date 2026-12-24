@@ -2,11 +2,10 @@ package dev.pioogle.discover.ui
 
 import android.Manifest
 import android.os.Build
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
@@ -24,11 +23,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.pioogle.discover.BuildConfig
 import dev.pioogle.discover.R
 import dev.pioogle.discover.data.Prefs
+import dev.pioogle.discover.update.NoteLine
+import dev.pioogle.discover.update.ReleaseNotes
 import dev.pioogle.discover.update.UpdateCheckWorker
 import dev.pioogle.discover.update.UpdateNotifications
 import dev.pioogle.discover.update.Updater
@@ -110,26 +112,19 @@ fun UpdateSection() {
                 stringResource(R.string.update_available, release.tag.removePrefix("v")),
                 color = cs.primary, fontSize = 16.sp,
             )
-            val notes = release.body.replace(Regex("[#*`]"), "").trim().take(600)
-            if (notes.isNotBlank()) Text(notes, color = cs.onSurfaceVariant, fontSize = 13.sp)
             Button(enabled = !busy, onClick = { install(release) }) {
                 val mb = if (release.apkSize > 0) " (%.1f MB)".format(release.apkSize / 1048576.0) else ""
                 Text(stringResource(R.string.update_install) + mb)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (release.pageUrl.startsWith("https://")) {
-                    TextButton(onClick = {
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }) { Text(stringResource(R.string.update_changes)) }
-                }
-                TextButton(enabled = !busy, onClick = {
-                    Prefs.skippedTag = release.tag
-                    skippedTag = release.tag
-                    UpdateNotifications.cancel(ctx)
-                }) { Text(stringResource(R.string.update_skip)) }
-            }
+            TextButton(enabled = !busy, onClick = {
+                Prefs.skippedTag = release.tag
+                skippedTag = release.tag
+                UpdateNotifications.cancel(ctx)
+            }) { Text(stringResource(R.string.update_skip)) }
             progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
             if (busy && progress == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            // Przycisk jest nad lista, bo przy kilku pominietych wersjach lista bywa dluga.
+            Changes(release.changesSince(BuildConfig.VERSION_NAME))
         } else if (upToDate) {
             Text(stringResource(R.string.update_up_to_date), color = cs.onSurfaceVariant, fontSize = 14.sp)
         }
@@ -149,6 +144,30 @@ fun UpdateSection() {
         if (auto && !notifGranted && Build.VERSION.SDK_INT >= 33) {
             TextButton(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
                 Text(stringResource(R.string.update_allow_notifications))
+            }
+        }
+    }
+}
+
+/** Zmiany z kazdej nowszej wersji osobno, od najnowszej i w calosci. */
+@Composable
+private fun Changes(changes: List<ReleaseNotes>) {
+    val cs = MaterialTheme.colorScheme
+    Text(stringResource(R.string.update_changes, BuildConfig.VERSION_NAME), color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    changes.forEach { release ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(release.version, color = cs.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            val lines = release.lines()
+            if (lines.isEmpty()) Text(stringResource(R.string.update_no_notes), color = cs.onSurfaceVariant, fontSize = 13.sp)
+            lines.forEach { line ->
+                when (line.kind) {
+                    NoteLine.Kind.HEADING -> Text(line.text, color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    NoteLine.Kind.BULLET -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("•", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                        Text(line.text, color = cs.onSurfaceVariant, fontSize = 13.sp)
+                    }
+                    NoteLine.Kind.TEXT -> Text(line.text, color = cs.onSurfaceVariant, fontSize = 13.sp)
+                }
             }
         }
     }
