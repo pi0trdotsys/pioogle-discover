@@ -50,12 +50,14 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.pioogle.discover.R
 import dev.pioogle.discover.OpenArticleActivity
+import dev.pioogle.discover.data.AppLanguage
 import dev.pioogle.discover.data.Card
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
 import dev.pioogle.discover.data.DayTheme
 import dev.pioogle.discover.data.DayThemeEngine
 import dev.pioogle.discover.data.Prefs
+import dev.pioogle.discover.data.Reasons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -63,7 +65,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -337,14 +338,15 @@ class NewsWidget : GlanceAppWidget() {
                 }
             }
             Spacer(GlanceModifier.height(6.dp))
+            val language = AppLanguage.of(LocalContext.current)
             val now = remember { Calendar.getInstance() }
-            val dateText = remember(now) { SimpleDateFormat("EEE, d MMM", Locale("pl")).format(now.time) }
-            val holidayName = if (theme.isHoliday) (if (Prefs.language == "en") theme.holidayNameEn ?: theme.holidayName else theme.holidayName) else null
+            val dateText = remember(now, language) { SimpleDateFormat("EEE, d MMM", language).format(now.time) }
+            val holidayName = theme.holidayLabel(language)
             // Widoczny sygnał, ze odswiezanie dziala: data + ewentualne swieto + godzina pobrania.
             val parts = mutableListOf(dateText)
             if (holidayName != null) parts += holidayName
             if (lastRefreshAt > 0) {
-                parts += LocalContext.current.getString(R.string.widget_updated, SimpleDateFormat("HH:mm", Locale("pl")).format(java.util.Date(lastRefreshAt)))
+                parts += LocalContext.current.getString(R.string.widget_updated, SimpleDateFormat("HH:mm", language).format(java.util.Date(lastRefreshAt)))
             }
             val headline = parts.joinToString(" · ")
             Text(
@@ -414,7 +416,7 @@ private fun CarouselPage(r: Row2, theme: DayTheme) {
         Text(r.card.title, maxLines = 3, style = TextStyle(color = ColorProvider(Color(c.text)), fontSize = 14.sp))
         if (r.card.reason != null) {
             Spacer(GlanceModifier.height(4.dp))
-            Text(r.card.reason!!, maxLines = 2, style = TextStyle(color = ColorProvider(Color(c.muted)), fontSize = 11.sp))
+            Text(Reasons.localize(LocalContext.current, r.card.reason!!), maxLines = 2, style = TextStyle(color = ColorProvider(Color(c.muted)), fontSize = 11.sp))
         }
     }
 }

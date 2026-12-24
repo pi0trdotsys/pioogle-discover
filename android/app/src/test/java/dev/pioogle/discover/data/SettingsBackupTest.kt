@@ -33,9 +33,8 @@ class SettingsBackupTest {
     }
 
     @Test fun `parseJson odrzuca pliki, ktore nie sa backupem`() {
-        val e1 = assertThrows(IllegalArgumentException::class.java) { SettingsBackup.parseJson("to nie json") }
-        assertTrue(e1.message!!.isNotBlank())
-        assertThrows(IllegalArgumentException::class.java) { SettingsBackup.parseJson("""{"format":"cos-innego"}""") }
+        assertThrows(NotABackupException::class.java) { SettingsBackup.parseJson("to nie json") }
+        assertThrows(NotABackupException::class.java) { SettingsBackup.parseJson("""{"format":"cos-innego"}""") }
     }
 
     @Test fun `idFor jest stabilne i unikalne dla roznych adresow`() {

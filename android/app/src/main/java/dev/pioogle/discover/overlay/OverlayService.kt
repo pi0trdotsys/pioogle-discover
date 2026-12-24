@@ -44,6 +44,7 @@ import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.Freshness
 import dev.pioogle.discover.data.ImageLoader
 import dev.pioogle.discover.data.Prefs
+import dev.pioogle.discover.data.Reasons
 import kotlin.concurrent.thread
 
 /**
@@ -326,20 +327,6 @@ class OverlayService : Service() {
         }
     }
 
-    /** API zwraca powody po polsku; tu mapujemy je na zasoby, zeby pasowaly do jezyka telefonu. */
-    private fun localizeReason(r: String): String {
-        Prefs.TOPIC_RES[r.removePrefix("Lubisz: ")]?.let { if (r.startsWith("Lubisz: ")) return getString(R.string.reason_likes, getString(it)) }
-        return when {
-            r == "Świeże" -> getString(R.string.reason_fresh)
-            r == "Popularne w Twoich źródłach" -> getString(R.string.reason_popular)
-            r.startsWith("Lubisz: ") -> getString(R.string.reason_likes, r.removePrefix("Lubisz: "))
-            r.startsWith("Często czytasz: ") -> getString(R.string.reason_often, r.removePrefix("Często czytasz: "))
-            Regex("""Opisuje (\d+) źródeł""").matchEntire(r) != null ->
-                getString(R.string.reason_covered, Regex("""\d+""").find(r)!!.value.toInt())
-            else -> r
-        }
-    }
-
     /** „Także w: A, B +2” – nazwy zrodel, ktore opisaly te sama historie. */
     private fun alsoLine(c: Card): String? {
         if (c.alsoBy.isEmpty()) return null
@@ -400,7 +387,7 @@ class OverlayService : Service() {
             text.addView(label(c.title, 17f, pal.text))
             val also = alsoLine(c)
             // „Opisuje N zrodel” z serwera zastepujemy konkretna lista zrodel, gdy ja mamy.
-            c.reason?.takeUnless { also != null && it.startsWith("Opisuje") }?.let { text.addView(label(localizeReason(it), 12f, pal.muted)) }
+            c.reason?.takeUnless { also != null && it.startsWith("Opisuje") }?.let { text.addView(label(Reasons.localize(this, it), 12f, pal.muted)) }
             also?.let { text.addView(label(it, 12f, pal.muted)) }
             card.addView(text)
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

@@ -59,6 +59,7 @@
     <string name="data_export_done">Zapisano.</string>
     <string name="data_import_done">Ustawienia zaimportowane.</string>
     <string name="data_error">Nie udało się odczytać tego pliku.</string>
+    <string name="data_not_backup">To nie jest plik ustawień Pioogle.</string>
     <string name="opml_done">Dodano %1$d kanałów.</string>
     <string name="opml_empty">W tym pliku nie ma nowych kanałów.</string>
     <string name="reset_btn">Wyzeruj profil</string>
@@ -75,6 +76,7 @@
     <string name="rss_url">Adres RSS</string>
     <string name="rss_name">Nazwa (opcjonalnie)</string>
     <string name="topic">Temat</string>
+    <string name="rss_bad_url">Podaj pełny adres zaczynający się od https://</string>
     <string name="dup">Ten kanał już dodałeś.</string>
     <string name="added">Dodano kanał (%1$d artykułów).</string>
     <string name="none_found">Nie znaleziono artykułów w tym kanale.</string>
