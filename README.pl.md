@@ -22,20 +22,20 @@ Pioogle Discover to wiadomości w stylu Google Discover, ale bez konta, artykuł
 
 ## Zrzuty ekranu
 
-| ![Lista artykułów: karty z obrazem, źródłem, tytułem i powodami, dla których je widzisz](docs/screenshots/pl/03-feed.png) | ![Panel wysuwany z lewej krawędzi ekranu głównego](docs/screenshots/pl/07-overlay-dragging.png) | ![Otwarty panel z listą artykułów](docs/screenshots/pl/08-overlay-open.png) | ![Wyjaśnienie, dlaczego artykuł jest na liście](docs/screenshots/pl/05-why-sheet.png) |
+| ![Panel z artykułami: karty ze zdjęciem, źródłem, tytułem i powodem, dla którego je widzisz](docs/screenshots/pl/android-01-panel.png) | ![Panel przewinięty w dół: kolejne artykuły, jedna karta na temat](docs/screenshots/pl/android-02-panel-scrolled.png) | ![Źródła z przełącznikami i wagami](docs/screenshots/pl/android-04-sources.png) | ![Ustawienia: aktualizacje aplikacji, język artykułów i tematy](docs/screenshots/pl/android-03-settings.png) |
 |:---:|:---:|:---:|:---:|
-| Lista artykułów | Wysuwanie panelu | Otwarty panel | Dlaczego to widzisz |
+| Panel z artykułami | Jedna karta na temat | Źródła | Ustawienia |
 
 <details>
 <summary>Więcej ekranów</summary>
 
-| ![Pierwsze uruchomienie: wybór tematów](docs/screenshots/pl/01-onboarding.png) | ![Widżety w trzech rozmiarach](docs/screenshots/pl/09-widgets.png) | ![Źródła z przełącznikami i wagami](docs/screenshots/pl/10-sources.png) | ![Ustawienia: wyciszone słowa, motyw, język i czyszczenie profilu](docs/screenshots/pl/11-settings.png) |
-|:---:|:---:|:---:|:---:|
-| Pierwsze uruchomienie | Widżety | Źródła | Ustawienia |
+| ![Ustawienia: motyw, widżet i częstotliwość odświeżania](docs/screenshots/pl/android-06-appearance.png) | ![Makieta: panel wysuwany z lewej krawędzi ekranu głównego](docs/screenshots/pl/07-overlay-dragging.png) |
+|:---:|:---:|
+| Motyw i widżet | Wysuwanie panelu (makieta) |
 
 </details>
 
-*To ekrany webowej makiety z [`apps/web`](apps/web) z przykładowymi artykułami, a nie aplikacji na Androida. Aplikacja działa tak, jak opisano niżej, ale wygląda inaczej: panel ma większe karty, widżet jest jeden, a wszystkie ustawienia są na jednym ekranie.*
+*Zrzuty z Pixela 8 Pro z grudnia 2026, z przykładowymi artykułami. „Wysuwanie panelu” pochodzi z webowej makiety z [`apps/web`](apps/web), w której karty wyglądają trochę inaczej.*
 
 ## Funkcje
 
