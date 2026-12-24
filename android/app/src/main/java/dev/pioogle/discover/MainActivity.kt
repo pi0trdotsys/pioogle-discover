@@ -16,10 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.glance.appwidget.updateAll
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkManager
-import androidx.activity.result.contract.ActivityResultContracts
 import dev.pioogle.discover.data.Prefs
 import dev.pioogle.discover.update.UpdateCheckWorker
-import dev.pioogle.discover.update.UpdateNotifications
 import dev.pioogle.discover.ui.PioogleTheme
 import dev.pioogle.discover.ui.SettingsScreen
 import dev.pioogle.discover.widget.NewsWidget
@@ -32,11 +30,19 @@ class MainActivity : ComponentActivity() {
     private var startRevision = 0
     private var canOpenArticles by mutableStateOf(true)
 
+    companion object {
+        /** Czy ustawienia sa na ekranie; wtedy nowa wersje widac w nich i powiadomienie jest zbedne. */
+        @Volatile var onScreen = false
+            private set
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         showAppSplash()
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         startRevision = Prefs.revision
+        val firstOpen = !Prefs.openedBefore || savedInstanceState != null // obrot ekranu to nie drugie otwarcie
+        Prefs.openedBefore = true
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -47,6 +53,7 @@ class MainActivity : ComponentActivity() {
             var dynamicColors by remember { mutableStateOf(Prefs.dynamicColors) }
             PioogleTheme(themeMode, dynamicColors) {
                 SettingsScreen(
+                    firstOpen = firstOpen,
                     canOpenArticles = canOpenArticles,
                     onGrantOpenArticles = ::openOverlayPermissionSettings,
                     themeMode = themeMode,
@@ -57,12 +64,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Sprawdzanie aktualizacji w tle (co ok. 12 h) + jednorazowa prosba o zgode na powiadomienia (Android 13+).
+        // Sprawdzanie aktualizacji w tle (co ok. 12 h). O zgode na powiadomienia pyta sekcja aktualizacji w ustawieniach.
         UpdateCheckWorker.schedule(applicationContext)
-        if (Prefs.autoUpdateCheck && !Prefs.askedNotifications && !UpdateNotifications.hasPermission(this)) {
-            Prefs.askedNotifications = true
-            registerForActivityResult(ActivityResultContracts.RequestPermission()) { }.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
 
         // Automatyczne odswieżanie widżetu (WorkManager, okres min. 15 min).
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
@@ -70,6 +73,11 @@ class MainActivity : ComponentActivity() {
             ExistingPeriodicWorkPolicy.KEEP,
             NewsWidget.widgetRefreshRequest(Prefs.refreshIntervalMin),
         )
+    }
+
+    override fun onStart() {
+        super.onStart()
+        onScreen = true
     }
 
     override fun onResume() {
@@ -83,6 +91,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        onScreen = false
         // Zmienione ustawienia: odswiez widzet (panel odswieza sie sam przy nastepnym otwarciu).
         if (Prefs.revision != startRevision) {
             startRevision = Prefs.revision

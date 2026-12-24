@@ -209,12 +209,22 @@ object Prefs {
         get() = prefs().getLong("updateCheckedAt", 0L)
         set(v) = editQuiet { putLong("updateCheckedAt", v) }
 
-    /** Tag wersji, o ktorej juz powiadomilismy – zeby nie powtarzac powiadomienia co 12 h. */
+    /** Tag wersji, o ktorej uzytkownik juz wie (z powiadomienia albo z ustawien) – zeby nie powtarzac powiadomienia co 12 h. */
     var lastNotifiedTag: String?
         get() = prefs().getString("lastNotifiedTag", null)
         set(v) = editQuiet { if (v == null) remove("lastNotifiedTag") else putString("lastNotifiedTag", v) }
 
-    /** Czy juz poprosilismy o zgode na powiadomienia (pytamy raz, bez natretnosci). */
+    /** Czy aplikacja byla juz kiedys otwarta – o powiadomienia nie pytamy przy pierwszym uruchomieniu. */
+    var openedBefore: Boolean
+        get() = prefs().getBoolean("openedBefore", false)
+        set(v) = editQuiet { putBoolean("openedBefore", v) }
+
+    /** Czy juz wyjasnilismy, po co sa powiadomienia (raz, bez natretnosci). */
+    var offeredNotifications: Boolean
+        get() = prefs().getBoolean("offeredNotifications", false)
+        set(v) = editQuiet { putBoolean("offeredNotifications", v) }
+
+    /** Czy Android pokazal juz swoje pytanie o zgode na powiadomienia. */
     var askedNotifications: Boolean
         get() = prefs().getBoolean("askedNotifications", false)
         set(v) = editQuiet { putBoolean("askedNotifications", v) }

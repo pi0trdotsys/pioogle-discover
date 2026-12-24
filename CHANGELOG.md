@@ -7,6 +7,9 @@ z numerem wersji i nie opublikuje wersji bez opisu. Starsze wersje są w [wydani
 
 - **Animowany ekran startowy** z literą P w kolorach Pioogle i logo NullPointer Studio.
 - Na końcu Ustawień jest znak studia, a stopka zawsze podaje prawdziwy numer wersji. W 0.20.0 było tam jeszcze 0.19.0.
+- **Powiadomienie o nowej wersji pokazuje, co się zmieniło,** także w pominiętych wersjach, i ma przycisk „Zaktualizuj”, który od razu zaczyna pobieranie. Dotknięcie samego powiadomienia otwiera pełną listę i niczego nie pobiera.
+- Powiadomienie znika po aktualizacji, nie przychodzi, gdy ustawienia są otwarte, a od 22 do 8 jest bez dźwięku.
+- O zgodę na powiadomienia aplikacja pyta raz, dopiero przy drugim otwarciu, i wyjaśnia, po co jest. Zgodzić się można też później w Ustawienia → Aktualizacje aplikacji.
 
 ## 0.20.0
 
