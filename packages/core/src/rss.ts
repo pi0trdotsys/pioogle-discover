@@ -1,5 +1,5 @@
 import type { Article, Source, Topic } from "./types.ts";
-import { canonicalUrl, decodeEntities, hashId, stripHtml } from "./normalize.ts";
+import { canonicalUrl, decodeEntities, hashId, isWebUrl, stripHtml } from "./normalize.ts";
 
 /**
  * Slowa kluczowe tematow. `stems` to poczatki wyrazow (dopasowanie z odmiana: "inteligencj" lapie "inteligencji"),
@@ -144,19 +144,22 @@ function attr(block: string, tagName: string, attrName: string, filter?: RegExp)
   while ((m = re.exec(block))) {
     const attrs = m[1]!;
     if (filter && !filter.test(attrs)) continue;
-    const a = new RegExp(`${attrName}\\s*=\\s*["']([^"']+)["']`, "i").exec(attrs);
-    if (a) return decodeEntities(a[1]!);
+    // Wartosc konczy sie tym samym cudzyslowem, ktorym sie zaczela: w adresie moze byc apostrof.
+    const a = new RegExp(`${attrName}\\s*=\\s*("[^"]+"|'[^']+')`, "i").exec(attrs);
+    if (a) return decodeEntities(a[1]!.slice(1, -1));
   }
   return undefined;
 }
 
 function firstImage(block: string, html: string): string | undefined {
-  return (
+  const raw =
     attr(block, "media:content", "url") ??
     attr(block, "media:thumbnail", "url") ??
     attr(block, "enclosure", "url", /type\s*=\s*["']image\//i) ??
-    /<img[^>]+src\s*=\s*["']([^"']+)["']/i.exec(html)?.[1]
-  );
+    /<img[^>]+src\s*=\s*["']([^"']+)["']/i.exec(html)?.[1];
+  // `//cdn.example/i.jpg` znaczy "protokol strony", a tu strony nie ma, wiec dopisujemy https.
+  const url = raw?.trim().replace(/^\/\//, "https://");
+  return url && isWebUrl(url) ? url : undefined;
 }
 
 function parseDate(s: string | undefined, fallback: number): number {
@@ -180,14 +183,15 @@ export function parseFeed(xml: string, source: Source, now: number = Date.now())
     const title = stripHtml(tag(block, "title") ?? "");
     const rawUrl = isAtom
       ? (attr(block, "link", "href", /rel\s*=\s*["']alternate["']/i) ?? attr(block, "link", "href"))
-      : (tag(block, "link") ?? tag(block, "guid"));
+      : decodeEntities(tag(block, "link") ?? tag(block, "guid") ?? "");
     if (!title || !rawUrl) continue;
+    const url = canonicalUrl(rawUrl.trim());
+    if (!isWebUrl(url)) continue;
 
     const html = decodeEntities(
       tag(block, "content:encoded") ?? tag(block, "description") ?? tag(block, "summary") ?? tag(block, "content") ?? "",
     );
     const summary = stripHtml(html).slice(0, 280);
-    const url = canonicalUrl(rawUrl.trim());
     const publishedAt = Math.min(
       parseDate(tag(block, "pubDate") ?? tag(block, "published") ?? tag(block, "updated") ?? tag(block, "dc:date"), now),
       now, // ucinamy daty z przyszłości

@@ -18,6 +18,7 @@ test("canonicalUrl: usuwa wszystkie znane parametry śledzące, zostawia pozosta
 test("canonicalUrl: sortuje parametry i ucina końcowy slash ścieżki", () => {
   assert.equal(canonicalUrl("https://x.pl/a/b/?z=1&y=2"), "https://x.pl/a/b?y=2&z=1");
   assert.equal(canonicalUrl("https://x.pl/"), "https://x.pl/");
+  assert.equal(canonicalUrl("https://x.pl/a//"), "https://x.pl/a");
 });
 
 test("canonicalUrl: niepoprawny URL wraca bez zmian", () => {
