@@ -72,7 +72,7 @@ The same steps are at the bottom of the app's settings. They come from the code 
 
 ### Update
 
-About every 12 hours, and when you open the settings, the app asks GitHub about new versions. It sends one notification for each, and **App updates** in the settings shows everything that has changed since the version you have. Tap **Download and install** and confirm; your settings stay. You can skip a version or turn the checks off.
+About every 12 hours, also in the background, and when you open the settings, the app asks GitHub about new versions. It sends one notification for each, with the list of changes: **Update** starts the download, and a tap anywhere else only opens the list. **App updates** in the settings shows everything that has changed since the version you have, with the button **Download and install**. Android asks you to confirm the installation; your settings stay. You can skip a version or turn the checks and notifications off.
 
 Versions older than 0.17.0 have a different signature, so Android does not install newer ones over them. Export your settings, uninstall the old version and install the new one. This is needed only once.
 
@@ -103,7 +103,7 @@ More: [architecture](docs/ARCHITEKTURA.md) and [Android app](docs/ANDROID.md) (b
 - No account, no ads and no analytics.
 - Your interests, muted words and the list of read articles stay on the phone. Android's own backup may include them.
 - The app tells its server which language you want and, if you have turned some sites off, which ones are left. It does not send your topics, muted words or what you open.
-- Pictures and your own RSS feeds come straight from their sites, and new versions from GitHub. Like every website, they and the server see your IP address.
+- Pictures and your own RSS feeds come straight from their sites, and new versions from GitHub. The app asks GitHub about them also in the background, unless you turn off **Check automatically and notify me**. Like every website, they and the server see your IP address.
 - After a crash the settings show a report that you can copy or share. Nothing is sent by itself.
 
 ## Tech stack

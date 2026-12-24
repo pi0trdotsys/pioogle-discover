@@ -127,8 +127,15 @@
     <string name="update_install_conflict">Installation rejected: the installed version has a different signature. Uninstall it once, then install the new one.</string>
     <string name="update_install_failed">Installation failed.</string>
     <string name="update_channel">App updates</string>
-    <string name="update_notif_title">Update available</string>
-    <string name="update_notif_text">Pioogle Discover %1$s is ready to download.</string>
+    <string name="update_notif_title">New version: Pioogle Discover %1$s</string>
+    <string name="update_notif_action">Update</string>
+    <plurals name="update_notif_more">
+        <item quantity="one">and %1$d more change</item>
+        <item quantity="other">and %1$d more changes</item>
+    </plurals>
+    <string name="update_offer_title">Tell you about new versions?</string>
+    <string name="update_offer_text">When a new version is out, Pioogle can show one notification with the list of changes and an Update button. It sends no other notifications. If you agree, Android will ask you to confirm.</string>
+    <string name="update_offer_later">Not now</string>
     <string name="new_since_visit">%1$d new since your last visit</string>
     <string name="card_new">NEW</string>
     <string name="also_in">Also in: %1$s</string>

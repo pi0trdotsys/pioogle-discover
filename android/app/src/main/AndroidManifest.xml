@@ -37,6 +37,21 @@
         <!-- Wynik instalacji z PackageInstaller (wywolywany tylko przez system, przez nasz PendingIntent). -->
         <receiver android:name=".update.InstallReceiver" android:exported="false" />
 
+        <!-- Cel powiadomienia o nowej wersji: otwiera aktualizacje, a z przycisku „Zaktualizuj” zaczyna tez pobieranie. -->
+        <activity
+            android:name=".update.UpdateOpenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Po aktualizacji usuwa powiadomienie o wersji, ktora jest juz zainstalowana. -->
+        <receiver android:name=".update.UpdatedReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver android:name=".widget.NewsWidgetReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

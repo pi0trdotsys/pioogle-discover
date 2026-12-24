@@ -72,7 +72,7 @@ Te same kroki są na dole ustawień aplikacji. Pochodzą z kodu Lawnchair 15; wi
 
 ### Aktualizacja
 
-Mniej więcej co 12 godzin i po otwarciu ustawień aplikacja pyta GitHuba o nowe wersje. O każdej wysyła jedno powiadomienie, a **Aktualizacje aplikacji** w ustawieniach pokazują wszystko, co się zmieniło od wersji, którą masz. Dotknij **Pobierz i zainstaluj** i potwierdź; ustawienia zostają. Możesz pominąć wersję albo wyłączyć sprawdzanie.
+Mniej więcej co 12 godzin, także w tle, i po otwarciu ustawień aplikacja pyta GitHuba o nowe wersje. O każdej wysyła jedno powiadomienie z listą zmian: **Zaktualizuj** zaczyna pobieranie, a dotknięcie powiadomienia tylko otwiera listę. **Aktualizacje aplikacji** w ustawieniach pokazują wszystko, co się zmieniło od wersji, którą masz, i przycisk **Pobierz i zainstaluj**. Android prosi o potwierdzenie instalacji; ustawienia zostają. Możesz pominąć wersję albo wyłączyć sprawdzanie razem z powiadomieniami.
 
 Wersje starsze niż 0.17.0 mają inny podpis, więc Android nie zainstaluje na nich nowszych. Wyeksportuj ustawienia, odinstaluj starą wersję i zainstaluj nową. Trzeba to zrobić tylko raz.
 
@@ -103,7 +103,7 @@ Więcej: [architektura](docs/ARCHITEKTURA.md), [aplikacja na Androida](docs/ANDR
 - Bez konta, bez reklam i bez analityki.
 - Zainteresowania, wyciszone słowa i lista przeczytanych artykułów zostają na telefonie. Może je objąć kopia zapasowa Androida.
 - Aplikacja mówi swojemu serwerowi, jaki język wybierasz i, jeśli część serwisów jest wyłączona, które zostały. Nie wysyła tematów, wyciszonych słów ani tego, co otwierasz.
-- Obrazy i własne kanały RSS pobiera prosto z ich stron, a nowe wersje z GitHuba. Jak każda strona, one i serwer widzą Twój adres IP.
+- Obrazy i własne kanały RSS pobiera prosto z ich stron, a nowe wersje z GitHuba. Pyta o nie także w tle, dopóki nie wyłączysz **Sprawdzaj automatycznie i powiadamiaj**. Jak każda strona, one i serwer widzą Twój adres IP.
 - Po awarii ustawienia pokazują raport, który możesz skopiować lub udostępnić. Nic nie wysyła się samo.
 
 ## Technologie

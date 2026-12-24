@@ -74,7 +74,8 @@ Bez tych zmiennych `assembleRelease` daje **niepodpisany** APK (celowo – nie p
 Aplikacja sama sprawdza wydania (`api.github.com/repos/pi0trdotsys/pioogle-discover/releases`, także pre-release) co ok. 12 h
 (WorkManager) i przy otwarciu ustawień. Gdy tag jest nowszy od zainstalowanej wersji, pokazuje powiadomienie (raz na wersję)
 i kartę „Aktualizacje aplikacji” z przyciskiem „Pobierz i zainstaluj” oraz pełną listą zmian ze wszystkich nowszych wersji,
-także pominiętych.
+także pominiętych. Powiadomienie ma tę samą listę (do 1000 znaków, resztę liczy „i jeszcze N zmian”) i przycisk „Zaktualizuj”, który
+otwiera kartę i od razu zaczyna pobieranie. Nie ma go, gdy ustawienia są na ekranie, a od 22 do 8 przychodzi bez dźwięku.
 
 - **Wydanie musi mieć plik `.apk`** z adresu `https://github.com/<repo>/releases/download/...` – inne adresy aplikacja odrzuca.
   Workflow `release.yml` robi to sam.
@@ -83,7 +84,8 @@ także pominiętych.
 - **Bezpieczeństwo:** plik jest sprawdzany po rozmiarze i SHA-256 (gdy GitHub go podaje), a Android i tak zainstaluje go tylko
   przy takim samym podpisie jak obecna aplikacja. Pierwsza wersja podpisana kluczem wydania (0.17.0-beta) może aktualizować się
   tylko do wersji podpisanych tym samym kluczem; starsze buildy debug trzeba odinstalować ręcznie.
-- **Uprawnienia:** „Instaluj nieznane aplikacje” dla Pioogle (aplikacja otwiera ten ekran sama) i powiadomienia (Android 13+).
+- **Uprawnienia:** „Instaluj nieznane aplikacje” dla Pioogle (aplikacja otwiera ten ekran sama) i powiadomienia (Android 13+; aplikacja
+  wyjaśnia, po co, i pyta raz, przy drugim otwarciu, a potem zostaje przycisk w tej karcie).
 - Wyłączenie: przełącznik „Sprawdzaj automatycznie i powiadamiaj” w ustawieniach; ręczne sprawdzanie zostaje.
 
 ## Kontrole przed publikacją

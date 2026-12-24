@@ -43,12 +43,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -68,11 +71,15 @@ import dev.pioogle.discover.data.Prefs
 import dev.pioogle.discover.data.SettingsBackup
 import dev.pioogle.discover.data.SourceInfo
 import dev.pioogle.discover.data.SourcesRepository
+import dev.pioogle.discover.update.UpdateRequest
 import dev.pioogle.discover.widget.NewsWidget
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
+import kotlin.math.roundToInt
 
 /**
  * Material You: kolory z tapety (Android 12+), a na starszych wersjach staly zestaw w stylu Google.
@@ -174,6 +181,7 @@ internal fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
+    firstOpen: Boolean,
     canOpenArticles: Boolean,
     onGrantOpenArticles: () -> Unit,
     themeMode: String,
@@ -280,6 +288,16 @@ fun SettingsScreen(
         }
     }
 
+    // Powiadomienie o nowej wersji prowadzi do aktualizacji, takze gdy ekran byl juz otwarty i przewiniety.
+    val scroll = rememberScrollState()
+    var updatesAt by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(UpdateRequest.show) {
+        if (UpdateRequest.show) {
+            scroll.scrollTo(snapshotFlow { updatesAt }.filterNotNull().first())
+            UpdateRequest.show = false
+        }
+    }
+
     LaunchedEffect(Unit) {
         runCatching { withContext(Dispatchers.IO) { SourcesRepository.remote() } }
             .onSuccess { remote = it }
@@ -288,7 +306,7 @@ fun SettingsScreen(
 
     Box(Modifier.fillMaxSize().pioogleBackground()) {
         Column(
-            Modifier.systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
+            Modifier.systemBarsPadding().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Logo()
@@ -298,7 +316,7 @@ fun SettingsScreen(
             )
 
             CrashSection()
-            UpdateSection()
+            Box(Modifier.onPlaced { updatesAt = it.positionInParent().y.roundToInt() }) { UpdateSection(firstOpen) }
 
             if (!canOpenArticles) {
                 Section(
