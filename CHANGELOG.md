@@ -3,6 +3,11 @@
 Aplikacja pokazuje te opisy przed aktualizacją (Ustawienia → Aktualizacje aplikacji). Przy wydaniu workflow bierze stąd sekcję
 z numerem wersji i nie opublikuje wersji bez opisu. Starsze wersje są w [wydaniach na GitHubie](https://github.com/pi0trdotsys/pioogle-discover/releases).
 
+## 0.21.0
+
+- **Animowany ekran startowy** z literą P w kolorach Pioogle i logo NullPointer Studio.
+- Na końcu Ustawień jest znak studia, a stopka zawsze podaje prawdziwy numer wersji. W 0.20.0 było tam jeszcze 0.19.0.
+
 ## 0.20.0
 
 - **Pełna lista zmian przed aktualizacją.** Ustawienia pokazują wszystko, co zmieniło się od Twojej wersji, osobno dla każdej wersji, także tych pominiętych. Wcześniej był tylko początek opisu najnowszej, ucięty po 600 znakach.

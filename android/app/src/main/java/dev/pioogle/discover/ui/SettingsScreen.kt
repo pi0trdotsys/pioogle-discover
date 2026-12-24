@@ -57,7 +57,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import dev.pioogle.discover.BuildConfig
 import dev.pioogle.discover.R
+import dev.pioogle.discover.StudioBadge
 import dev.pioogle.discover.data.CustomSource
 import dev.pioogle.discover.data.FeedRepository
 import dev.pioogle.discover.data.ImageLoader
@@ -592,7 +594,8 @@ fun SettingsScreen(
                     color = cs.onSurface, fontSize = 14.sp, lineHeight = 21.sp,
                 )
             }
-            Text(stringResource(R.string.version_footer), color = cs.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            Text(stringResource(R.string.version_footer, BuildConfig.VERSION_NAME), color = cs.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            StudioBadge(color = cs.onSurfaceVariant)
         }
     }
 }

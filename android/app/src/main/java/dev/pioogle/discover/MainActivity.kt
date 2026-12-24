@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private var canOpenArticles by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        showAppSplash()
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         startRevision = Prefs.revision
