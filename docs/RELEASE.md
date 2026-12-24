@@ -49,6 +49,13 @@ w formacie CycloneDX (`pioogle-discover-<tag>.sbom.cdx.json`, zależności z pli
 gh attestation verify pioogle-discover-v0.19.0-beta.apk --repo pi0trdotsys/pioogle-discover
 ```
 
+Wydania po 0.20.0 mają to samo poświadczenie także jako plik `pioogle-discover-<tag>.intoto.jsonl`. Sprawdzenie z pliku, bez pytania
+GitHuba o poświadczenie:
+
+```powershell
+gh attestation verify pioogle-discover-<tag>.apk --bundle pioogle-discover-<tag>.intoto.jsonl --repo pi0trdotsys/pioogle-discover
+```
+
 Podpisywanie się nie zmieniło. Pierwszy krok workflow sprawdza, czy wszystkie cztery sekrety są ustawione, i wymienia brakujące.
 Workflow startuje tylko z tagu `v*` (nie ma uruchomienia ręcznego), więc nie da się go wypróbować bez publikacji.
 
