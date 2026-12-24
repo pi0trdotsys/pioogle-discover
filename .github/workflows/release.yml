@@ -121,7 +121,8 @@ jobs:
             --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name | endswith(".apk")))][0].tag_name // empty')
           if [ -z "$previous" ]; then echo "Brak poprzedniego wydania z APK"; exit 0; fi
           gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir "$RUNNER_TEMP/previous"
-          cert() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+          # Poczatek wiersza zalezy od wersji narzedzia: "Signer #1 certificate..." albo "V2 Signer: certificate...".
+          cert() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u; }
           old=$(cert "$RUNNER_TEMP"/previous/*.apk)
           new=$(cert "pioogle-discover-${GITHUB_REF_NAME}.apk")
           echo "$previous: $old"
