@@ -154,11 +154,9 @@ export async function queryArticles(db: D1Database, q: ArticleQuery): Promise<Ar
     where.push(`s.lang = ?${params.length}`);
   }
   if (q.sources.length > 0) {
-    const ph = q.sources.map((s) => {
-      params.push(s);
-      return `?${params.length}`;
-    });
-    where.push(`a.source_id IN (${ph.join(",")})`);
+    // Jeden parametr z całą listą, bo D1 przyjmuje najwyżej 100 parametrów w zapytaniu.
+    params.push(JSON.stringify(q.sources));
+    where.push(`a.source_id IN (SELECT value FROM json_each(?${params.length}))`);
   }
   params.push(q.limit);
   const sql = `SELECT a.id, a.source_id, a.title, a.url, a.summary, a.image_url, a.published_at, a.topic

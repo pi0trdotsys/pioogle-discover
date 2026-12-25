@@ -10,6 +10,9 @@ const clampInt = (raw: string | null, def: number, lo: number, hi: number): numb
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
 };
 
+/** Więcej, niż jest źródeł w bazie: użytkownik może włączyć wszystkie i żadne nie może zniknąć bez słowa. */
+export const MAX_SOURCES = 1000;
+
 /** Czysta funkcja – parsowanie i walidacja parametrów. Nieznane wartości są ignorowane, nie ufamy wejściu. */
 export function parseArticlesQuery(url: URL, now: number): ArticleQuery {
   const p = url.searchParams;
@@ -19,7 +22,7 @@ export function parseArticlesQuery(url: URL, now: number): ArticleQuery {
     .split(",")
     .map((s) => s.trim())
     .filter((s) => /^[a-z0-9_-]{1,40}$/i.test(s))
-    .slice(0, 50);
+    .slice(0, MAX_SOURCES);
   return {
     since: clampInt(p.get("since"), now - 48 * 3_600_000, 0, now),
     limit: clampInt(p.get("limit"), 100, 1, 200),

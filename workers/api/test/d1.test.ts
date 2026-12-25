@@ -418,6 +418,29 @@ test("api handle /v1/articles: próba wstrzyknięcia SQL w URL nie psuje bazy", 
   assert.deepEqual(health.body, { ok: true, sources: 3, articles: 4, lastFetchedAt: null }, "baza cała po próbie wstrzyknięcia");
 });
 
+test("api handle: każde wybrane źródło trafia do wyniku, także setne na liście", async () => {
+  const { env, d1 } = fakeEnv();
+  const ids = Array.from({ length: 120 }, (_, i) => `zrodlo-${i}`);
+  for (const id of ids) seedSource(d1, { id });
+  await saveArticles(env.DB, ids.map((id, i) => article(`w-${i}`, { sourceId: id, publishedAt: NOW - (i + 1) * 1000 })), NOW);
+  const { body } = await get(env, `/v1/articles?limit=200&sources=${ids.slice(1).join(",")}`);
+  assert.deepEqual(
+    (body.articles as { sourceId: string }[]).map((a) => a.sourceId),
+    ids.slice(1),
+    "119 wybranych jest, a niewybranego nie ma",
+  );
+});
+
+test("queryArticles: lista źródeł zajmuje jeden parametr, bo D1 przyjmuje ich najwyżej 100", async () => {
+  const { env, d1 } = await seeded();
+  let bound = 0;
+  const db = {
+    prepare: (sql: string) => ({ bind: (...params: unknown[]) => ((bound = params.length), d1.prepare(sql).bind(...params)) }),
+  } as unknown as D1Database;
+  await queryArticles(db, { ...q(0), sources: Array.from({ length: 300 }, (_, i) => `s${i}`) });
+  assert.ok(bound <= 100, `parametrów: ${bound}`);
+});
+
 test("api handle /v1/feed: neutralny ranking, limit i powody", async () => {
   const { env } = await seeded();
   const { res, body } = await get(env, "/v1/feed?limit=2");
