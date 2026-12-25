@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -196,7 +197,8 @@ fun UpdateSection(firstOpen: Boolean) {
             progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
             if (busy && progress == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             // Przycisk jest nad lista, bo przy kilku pominietych wersjach lista bywa dluga.
-            Changes(release.changesSince(BuildConfig.VERSION_NAME))
+            val polish = booleanResource(R.bool.notes_in_polish)
+            Changes(release.changesSince(BuildConfig.VERSION_NAME).map { it.inLanguage(polish) })
         } else if (upToDate) {
             Text(stringResource(R.string.update_up_to_date), color = cs.onSurfaceVariant, fontSize = 14.sp)
         }

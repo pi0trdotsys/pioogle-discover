@@ -3,6 +3,14 @@
 Aplikacja pokazuje te opisy przed aktualizacją (Ustawienia → Aktualizacje aplikacji). Przy wydaniu workflow bierze stąd sekcję
 z numerem wersji i nie opublikuje wersji bez opisu. Starsze wersje są w [wydaniach na GitHubie](https://github.com/pi0trdotsys/pioogle-discover/releases).
 
+## Następna wersja
+
+- Opis zmian jest tylko w języku aplikacji. Wcześniej wersje opisane po polsku i po angielsku pokazywały oba opisy naraz, także w powiadomieniu.
+
+### English
+
+- The list of changes is only in the language of the app. Versions described in Polish and in English used to show both at once, also in the notification.
+
 ## 0.21.0
 
 - **Animowany ekran startowy** z literą P w kolorach Pioogle i logo NullPointer Studio.
