@@ -42,12 +42,23 @@ data class ReleaseNotes(val tag: String, val body: String) {
         return out
     }
 
+    /**
+     * Opis w jednym jezyku. Wydania bywaja opisane dwa razy: po polsku, a nizej pod naglowkiem „English” po angielsku.
+     * Bez tego naglowka albo bez tresci w szukanym jezyku zostaje caly opis.
+     */
+    fun inLanguage(polish: Boolean): ReleaseNotes {
+        val heading = ENGLISH.find(body) ?: return this
+        val part = if (polish) body.substring(0, heading.range.first) else body.substring(heading.range.last + 1)
+        return if (part.isBlank()) this else copy(body = part.trim())
+    }
+
     /** Tytul w rodzaju „Pioogle Discover 0.16.0 beta”; numer wersji pokazuje juz naglowek listy. */
     private fun isTitle(heading: String): Boolean = version.substringBefore('-') in heading
 
     private companion object {
         val COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
         val HEADING = Regex("#{1,6}\\s+(.*?)\\s*#*")
+        val ENGLISH = Regex("^#{1,6}[ \\t]+English[ \\t]*#*[ \\t]*$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
         val BULLET = Regex("[-*+]\\s+(.*)")
         val NUMBERED = Regex("^\\d{1,3}[.)]\\s")
         val RULE = Regex("-{3,}|\\*{3,}|_{3,}")

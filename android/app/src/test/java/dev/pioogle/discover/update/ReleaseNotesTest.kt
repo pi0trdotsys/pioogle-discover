@@ -51,4 +51,18 @@ class ReleaseNotesTest {
         assertEquals(200, lines(body).size)
         assertEquals("zmiana 200", lines(body).last().text)
     }
+
+    @Test fun `z dwujezycznego opisu zostaje jeden jezyk`() {
+        val both = ReleaseNotes("v0.22.0", "### Nowe\r\n\r\n- Zmiana\r\n\r\n### English\r\n\r\n- Change\r\n- Another")
+        assertEquals(listOf(NoteLine("Nowe", HEADING), NoteLine("Zmiana", BULLET)), both.inLanguage(polish = true).lines())
+        assertEquals(listOf(NoteLine("Change", BULLET), NoteLine("Another", BULLET)), both.inLanguage(polish = false).lines())
+        assertEquals("v0.22.0", both.inLanguage(polish = false).tag)
+    }
+
+    @Test fun `opis w jednym jezyku zostaje caly`() {
+        val polish = ReleaseNotes("v0.22.0", "- Zmiana w English mode")
+        assertEquals(polish, polish.inLanguage(polish = false))
+        val english = ReleaseNotes("v0.22.0", "### English\n- Change")
+        assertEquals(english, english.inLanguage(polish = true))
+    }
 }

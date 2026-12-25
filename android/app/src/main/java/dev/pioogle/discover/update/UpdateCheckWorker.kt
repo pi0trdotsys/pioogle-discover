@@ -93,7 +93,8 @@ object UpdateNotifications {
             NotificationChannel(CHANNEL, context.getString(R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
         val title = context.getString(R.string.update_notif_title, info.tag.removePrefix("v"))
-        val text = UpdateWatch.summary(info.changesSince(BuildConfig.VERSION_NAME), MAX_TEXT) {
+        val polish = context.resources.getBoolean(R.bool.notes_in_polish)
+        val text = UpdateWatch.summary(info.changesSince(BuildConfig.VERSION_NAME).map { it.inLanguage(polish) }, MAX_TEXT) {
             context.resources.getQuantityString(R.plurals.update_notif_more, it, it)
         }.ifEmpty { context.getString(R.string.update_no_notes) }
         val n = NotificationCompat.Builder(context, CHANNEL)
